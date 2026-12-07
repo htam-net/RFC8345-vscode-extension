@@ -1,0 +1,31 @@
+ietf-network:networks:
+  network:
+    - network-id: core-net
+      node:
+        - node-id: node-1
+          ietf-network-topology:termination-point:
+            - tp-id: node-1-tp1
+        - node-id: node-2
+          ietf-network-topology:termination-point:
+            - tp-id: node-2-tp1
+        - node-id: node-3-super
+          ietf-network-topology:termination-point:
+            - tp-id: node-3-tp1
+      ietf-network-topology:link:
+        - link-id: link-node-1-to-node-2-1
+          source:
+            source-node: node-1
+            source-tp: node-1-tp1
+          destination:
+            dest-node: node-2
+            dest-tp: node-2-tp1
+        - link-id: link-node-2-to-node-3-2
+          source:
+            source-node: node-2
+            source-tp: node-2-tp1
+          destination:
+            dest-node: node-3-super
+            dest-tp: node-3-tp1
+      network-types:
+        ietf-l3-unicast-topology:l3-unicast-topology: {}
+        ietf-l2-topology:l2-topology: {}

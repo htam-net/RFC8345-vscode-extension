@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "networks": {
+    "core-net": {
+      "nodes": {
+        "node-3-super": {
+          "color": "#2e7d32",
+          "shape": "ellipse"
+        }
+      },
+      "links": {
+        "link-node-2-to-node-3-2": {
+          "color": "#c62828",
+          "curveStyle": "bezier",
+          "width": 5
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "networks": {
+    "l2-campus-network": {
+      "nodes": {
+        "ep-v10-sw4-p04": {
+          "color": "#6a1b9a",
+          "shape": "diamond"
+        },
+        "ep-v10-sw4-p01": {
+          "color": "#6a1b9a",
+          "shape": "diamond"
+        }
+      }
+    }
+  }
+}

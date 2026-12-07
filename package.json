@@ -1,0 +1,55 @@
+{
+  "name": "rfc8345-yaml-editor",
+  "displayName": "RFC 8345 YAML Topology Editor",
+  "version": "0.1.0",
+  "description": "Éditeur graphique de topologies réseau YAML conformes à la RFC 8345",
+  "publisher": "votre-nom",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "rfc8345.yamlTopologyEditor",
+        "displayName": "Éditeur Graphique RFC 8345 (YAML)",
+        "selector": [
+          {
+            "filenamePattern": "*.{yaml,yml}"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "rfc8345.openInVisualEditor",
+        "title": "RFC 8345 : Ouvrir dans l'éditeur graphique"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "rfc8345.openInVisualEditor",
+          "when": "resourceExtname == .yaml || resourceExtname == .yml",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "js-yaml": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.3.0"
+  }
+}

@@ -1,0 +1,2876 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Éditeur RFC 8345 (YAML)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            font-family: var(--vscode-font-family, sans-serif);
+            font-size: 13px;
+            background: var(--vscode-editor-background, #1e1e1e);
+            color: var(--vscode-editor-foreground, #cccccc);
+            overflow: hidden;
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            padding: 8px 12px;
+            background: var(--vscode-sideBar-background, #252526);
+            border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+        }
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        input, select {
+            background: var(--vscode-input-background, #3c3c3c);
+            color: var(--vscode-input-foreground, #ffffff);
+            border: 1px solid var(--vscode-input-border, #555555);
+            padding: 5px 8px;
+            border-radius: 3px;
+            font-family: inherit;
+            font-size: 12px;
+        }
+        input:focus, select:focus {
+            outline: 1px solid var(--vscode-focusBorder, #007fd4);
+        }
+        button {
+            background: var(--vscode-button-background, #0e639c);
+            color: var(--vscode-button-foreground, #ffffff);
+            border: none;
+            padding: 6px 10px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 12px;
+        }
+        button:hover {
+            background: var(--vscode-button-hoverBackground, #1177bb);
+        }
+        button.secondary {
+            background: var(--vscode-button-secondaryBackground, #3a3d41);
+            color: var(--vscode-button-secondaryForeground, #ffffff);
+        }
+        button.secondary:hover {
+            background: var(--vscode-button-secondaryHoverBackground, #45494e);
+        }
+        button.danger {
+            background: #a1260d;
+            color: #ffffff;
+        }
+        button.danger:hover {
+            background: #c53417;
+        }
+        button.small {
+            padding: 3px 7px;
+            font-size: 11px;
+        }
+        .hint {
+            font-size: 12px;
+            opacity: 0.85;
+            padding: 4px 12px;
+            background: var(--vscode-editorWidget-background, #252526);
+            border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+        }
+        .error-banner {
+            display: none;
+            padding: 6px 12px;
+            background: var(--vscode-inputValidation-errorBackground, #5a1d1d);
+            border-bottom: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+            color: var(--vscode-errorForeground, #f48771);
+            font-size: 12px;
+        }
+        .error-banner.visible {
+            display: block;
+        }
+        #cy {
+            flex: 1;
+            width: 100%;
+            min-height: 0;
+        }
+
+        /* Context Menu */
+        .context-menu {
+            position: fixed;
+            display: none;
+            min-width: 210px;
+            background: var(--vscode-menu-background, #252526);
+            color: var(--vscode-menu-foreground, #cccccc);
+            border: 1px solid var(--vscode-menu-border, #454545);
+            border-radius: 4px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+            padding: 4px 0;
+            z-index: 1000;
+        }
+        .context-menu.visible {
+            display: block;
+        }
+        .context-menu-header {
+            padding: 5px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            opacity: 0.75;
+            border-bottom: 1px solid var(--vscode-menu-separatorBackground, #3c3c3c);
+            margin-bottom: 3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 260px;
+        }
+        .context-menu-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            color: inherit;
+            border: none;
+            border-radius: 0;
+            padding: 6px 12px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .context-menu-item:hover {
+            background: var(--vscode-menu-selectionBackground, #094771);
+            color: var(--vscode-menu-selectionForeground, #ffffff);
+        }
+        .context-menu-item.danger {
+            color: #f48771;
+        }
+        .context-menu-item.danger:hover {
+            background: #7a1c1c;
+            color: #ffffff;
+        }
+        .context-menu-separator {
+            height: 1px;
+            background: var(--vscode-menu-separatorBackground, #3c3c3c);
+            margin: 4px 0;
+        }
+
+        /* Modal Dialog */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            padding: 16px;
+        }
+        .modal-overlay.visible {
+            display: flex;
+        }
+        .modal-dialog {
+            background: var(--vscode-editorWidget-background, #252526);
+            color: var(--vscode-editor-foreground, #cccccc);
+            border: 1px solid var(--vscode-widget-border, #454545);
+            border-radius: 6px;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+            width: 100%;
+            max-width: 620px;
+            max-height: 85vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .modal-close {
+            background: transparent;
+            color: inherit;
+            padding: 2px 6px;
+            font-size: 16px;
+            line-height: 1;
+        }
+        .modal-close:hover {
+            background: var(--vscode-toolbar-hoverBackground, #3a3d41);
+        }
+        .modal-body {
+            padding: 14px 16px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding: 10px 16px;
+            border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
+        }
+        .section {
+            border: 1px solid var(--vscode-panel-border, #3c3c3c);
+            border-radius: 4px;
+            padding: 10px 12px;
+            background: var(--vscode-editor-background, #1e1e1e);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .section-title {
+            font-weight: 600;
+            font-size: 12px;
+            color: var(--vscode-foreground, #e0e0e0);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .section-subtitle {
+            font-size: 11px;
+            opacity: 0.75;
+        }
+        .field-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .field-row label {
+            font-size: 12px;
+            min-width: 90px;
+        }
+        .field-row input, .field-row select {
+            flex: 1;
+            min-width: 120px;
+        }
+        .item-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .item-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px 8px;
+            background: var(--vscode-sideBar-background, #252526);
+            border: 1px solid var(--vscode-panel-border, #3c3c3c);
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        .item-card-col {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 8px;
+            background: var(--vscode-sideBar-background, #252526);
+            border: 1px solid var(--vscode-panel-border, #3c3c3c);
+            border-radius: 3px;
+        }
+        .item-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            flex: 1;
+        }
+        .item-actions {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .empty-state {
+            font-size: 12px;
+            opacity: 0.65;
+            font-style: italic;
+        }
+        .inline-error {
+            color: var(--vscode-errorForeground, #f48771);
+            font-size: 12px;
+            display: none;
+        }
+        .inline-error.visible {
+            display: block;
+        }
+        .sublist {
+            padding-left: 12px;
+            border-left: 2px solid var(--vscode-panel-border, #3c3c3c);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        code {
+            font-family: var(--vscode-editor-font-family, monospace);
+            font-size: 11px;
+        }
+        input[type="color"] {
+            padding: 1px 2px;
+            height: 28px;
+            width: 48px;
+            flex: 0 0 auto;
+            cursor: pointer;
+        }
+        .swatch-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+        .swatch {
+            width: 22px;
+            height: 22px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 0;
+            cursor: pointer;
+        }
+        .swatch:hover {
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <div class="toolbar-group">
+            <label for="networkSelect"><strong>Réseau :</strong></label>
+            <select id="networkSelect" title="Réseau actif dans ietf-network:networks"></select>
+            <button id="addNetworkBtn" class="secondary" title="Ajouter un nouveau réseau RFC 8345">+ Réseau</button>
+        </div>
+        <div class="toolbar-group">
+            <label for="networkIdInput"><strong>network-id :</strong></label>
+            <input id="networkIdInput" type="text" value="network-1" />
+            <button id="networkPropsBtn" class="secondary" title="Type réseau et attributs RFC 8346 / 8944">L2 / L3…</button>
+        </div>
+        <button id="addNodeBtn">+ Nœud (node-id)</button>
+        <button id="linkSelectedBtn">+ Lien entre 2 nœuds sélectionnés</button>
+        <button id="deleteSelectedBtn" class="secondary">Supprimer sélection</button>
+        <button id="layoutBtn" class="secondary">Réorganiser</button>
+    </div>
+    <div class="hint">
+        Astuce : <strong>clic droit</strong> sur un nœud ou un lien pour le renommer ou gérer ses dépendances RFC 8345. <strong>Ctrl/Cmd + clic</strong> sur 2 nœuds puis « + Lien » pour créer un lien.
+    </div>
+    <div id="errorBanner" class="error-banner"></div>
+    <div id="cy"></div>
+
+    <div id="contextMenu" class="context-menu" role="menu"></div>
+
+    <div id="modalOverlay" class="modal-overlay">
+        <div class="modal-dialog" role="dialog" aria-modal="true">
+            <div class="modal-header">
+                <span id="modalTitle"></span>
+                <button id="modalCloseBtn" class="modal-close" title="Fermer">&times;</button>
+            </div>
+            <div id="modalBody" class="modal-body"></div>
+            <div id="modalFooter" class="modal-footer"></div>
+        </div>
+    </div>
+
+    <script>
+        // Acquire the VS Code webview bridge API and hold the active network state in memory
+        const vscode = acquireVsCodeApi();
+        let currentNetworkIndex = 0;
+        let currentNetworkId = 'network-1';
+        let currentNetworkTypes = {};
+        let currentL3TopoAttrs = undefined;
+        let currentL2TopoAttrs = undefined;
+        let allNetworks = [{ networkId: 'network-1', nodes: [], links: [] }];
+        let annotationsFile = { version: 1, networks: {} };
+
+        const cyContainer = document.getElementById('cy');
+        const networkSelect = document.getElementById('networkSelect');
+        const networkIdInput = document.getElementById('networkIdInput');
+        const networkPropsBtn = document.getElementById('networkPropsBtn');
+        const errorBanner = document.getElementById('errorBanner');
+        const contextMenu = document.getElementById('contextMenu');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalBody = document.getElementById('modalBody');
+        const modalFooter = document.getElementById('modalFooter');
+
+        // Suppress the browser's native context menu so Cytoscape `cxttap` drives our custom menu
+        cyContainer.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // Initialize Cytoscape graph.
+        // Selector order matters: custom .annote.json styles override dependency defaults,
+        // and :selected styles stay last so selection highlights remain visible.
+        const cy = cytoscape({
+            container: cyContainer,
+            selectionType: 'additive',
+            elements: [],
+            style: [
+                {
+                    selector: 'node',
+                    style: {
+                        'background-color': '#0e639c',
+                        'label': 'data(label)',
+                        'color': '#ffffff',
+                        'text-valign': 'center',
+                        'text-halign': 'center',
+                        'shape': 'roundrectangle',
+                        'width': 'label',
+                        'height': 'label',
+                        'padding': '12px',
+                        'font-size': '12px',
+                        'text-wrap': 'wrap',
+                        'text-max-width': '160px'
+                    }
+                },
+                {
+                    selector: 'node[?hasDependencies]',
+                    style: {
+                        'border-width': 2,
+                        'border-color': '#4ec9b0'
+                    }
+                },
+                {
+                    selector: 'node[customColor]',
+                    style: {
+                        'background-color': 'data(customColor)'
+                    }
+                },
+                {
+                    selector: 'node[customShape]',
+                    style: {
+                        'shape': 'data(customShape)'
+                    }
+                },
+                {
+                    selector: 'node:selected',
+                    style: {
+                        'border-width': 3,
+                        'border-color': '#f9c74f'
+                    }
+                },
+                {
+                    selector: 'edge',
+                    style: {
+                        'width': 2.5,
+                        'line-color': '#4ec9b0',
+                        'curve-style': 'bezier',
+                        'label': 'data(label)',
+                        'font-size': '10px',
+                        'color': '#d4d4d4',
+                        'text-background-color': '#1e1e1e',
+                        'text-background-opacity': 0.85,
+                        'text-background-padding': '2px',
+                        'text-wrap': 'wrap',
+                        'text-max-width': '160px'
+                    }
+                },
+                {
+                    selector: 'edge[?hasDependencies]',
+                    style: {
+                        'line-style': 'dashed',
+                        'line-dash-pattern': [8, 4]
+                    }
+                },
+                {
+                    selector: 'edge[customColor]',
+                    style: {
+                        'line-color': 'data(customColor)'
+                    }
+                },
+                {
+                    selector: 'edge[customLineStyle]',
+                    style: {
+                        'line-style': 'data(customLineStyle)'
+                    }
+                },
+                {
+                    selector: 'edge[customCurveStyle]',
+                    style: {
+                        'curve-style': 'data(customCurveStyle)'
+                    }
+                },
+                {
+                    selector: 'edge[customWidth]',
+                    style: {
+                        'width': 'data(customWidth)'
+                    }
+                },
+                {
+                    selector: 'edge:selected',
+                    style: {
+                        'line-color': '#f9c74f'
+                    }
+                }
+            ],
+            layout: { name: 'cose', animate: false }
+        });
+
+        // --- State & Label Helpers ---
+
+        /** Ensures each termination point entry is a normalized object with `supportingTps`. */
+        function normalizeNodeTps(nodeId, tps) {
+            if (!Array.isArray(tps) || tps.length === 0) {
+                return [{ id: `${nodeId}-tp1`, supportingTps: [] }];
+            }
+            return tps.map((tp) => {
+                if (typeof tp === 'string') {
+                    return { id: tp, supportingTps: [] };
+                }
+                return {
+                    id: tp.id,
+                    supportingTps: Array.isArray(tp.supportingTps) ? tp.supportingTps : [],
+                    l3Attributes: tp.l3Attributes,
+                    l2Attributes: tp.l2Attributes,
+                    extra: tp.extra
+                };
+            });
+        }
+
+        function hasNonEmptyAttrs(obj) {
+            if (!obj || typeof obj !== 'object') {
+                return false;
+            }
+            return Object.entries(obj).some(([k, v]) => {
+                if (k === 'extra') {
+                    return v && typeof v === 'object' && Object.keys(v).length > 0;
+                }
+                if (Array.isArray(v)) {
+                    return v.length > 0;
+                }
+                return v !== undefined && v !== null && v !== '';
+            });
+        }
+
+        function computeNodeLabel(id, l2Attrs, l3Attrs, tps) {
+            const tags = [];
+            const hasL2 =
+                hasNonEmptyAttrs(l2Attrs) ||
+                (Array.isArray(tps) && tps.some((tp) => hasNonEmptyAttrs(tp.l2Attributes)));
+            const hasL3 =
+                hasNonEmptyAttrs(l3Attrs) ||
+                (Array.isArray(tps) && tps.some((tp) => hasNonEmptyAttrs(tp.l3Attributes)));
+            if (hasL2) {
+                tags.push('L2');
+            }
+            if (hasL3) {
+                tags.push('L3');
+            }
+            return tags.length > 0 ? `${id}\n[${tags.join('·')}]` : id;
+        }
+
+        function computeEdgeLabel(id, l2Attrs, l3Attrs) {
+            const tags = [];
+            if (hasNonEmptyAttrs(l2Attrs)) {
+                tags.push('L2');
+            }
+            if (hasNonEmptyAttrs(l3Attrs)) {
+                tags.push('L3');
+            }
+            return tags.length > 0 ? `${id}\n[${tags.join('·')}]` : id;
+        }
+
+        function updateNetworkPropsButtonLabel() {
+            const tags = [];
+            if (currentNetworkTypes?.l2Topology || hasNonEmptyAttrs(currentL2TopoAttrs)) {
+                tags.push('L2');
+            }
+            if (currentNetworkTypes?.l3UnicastTopology || hasNonEmptyAttrs(currentL3TopoAttrs)) {
+                tags.push('L3');
+            }
+            networkPropsBtn.textContent =
+                tags.length > 0 ? `L2 / L3 (${tags.join('·')})…` : 'L2 / L3…';
+        }
+
+        function parseCommaStrings(str) {
+            const items = String(str || '')
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+            return items.length > 0 ? items : undefined;
+        }
+
+        function parseCommaNumbers(str) {
+            const items = String(str || '')
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .map((s) => Number(s))
+                .filter((n) => Number.isFinite(n));
+            return items.length > 0 ? items : undefined;
+        }
+
+        function parseOptionalNumber(str) {
+            const s = String(str ?? '').trim();
+            if (!s) {
+                return undefined;
+            }
+            const n = Number(s);
+            return Number.isFinite(n) ? n : undefined;
+        }
+
+        function parseOptionalString(str) {
+            const s = String(str ?? '').trim();
+            return s || undefined;
+        }
+
+        function computeNodeHasDeps(tps, supportingNodes) {
+            if (Array.isArray(supportingNodes) && supportingNodes.length > 0) {
+                return true;
+            }
+            return Array.isArray(tps) && tps.some((tp) => tp.supportingTps && tp.supportingTps.length > 0);
+        }
+
+        /** Keeps the local `allNetworks` summary in sync for dependency autocomplete lists. */
+        function syncLocalNetworkSummary(nodes, links) {
+            if (!allNetworks[currentNetworkIndex]) {
+                allNetworks[currentNetworkIndex] = { networkId: currentNetworkId, nodes: [], links: [] };
+            }
+            allNetworks[currentNetworkIndex] = {
+                networkId: currentNetworkId,
+                nodes: nodes.map((n) => ({ id: n.id, tps: n.tps.map((tp) => tp.id) })),
+                links: links.map((l) => ({ id: l.id }))
+            };
+            renderNetworkSelect();
+        }
+
+        function renderNetworkSelect() {
+            networkSelect.innerHTML = '';
+            allNetworks.forEach((net, idx) => {
+                const opt = document.createElement('option');
+                opt.value = String(idx);
+                opt.textContent = net.networkId || `network-${idx + 1}`;
+                if (idx === currentNetworkIndex) {
+                    opt.selected = true;
+                }
+                networkSelect.appendChild(opt);
+            });
+        }
+
+        // --- Visual Annotations (.annote.json) Helpers ---
+
+        /** Sets a Cytoscape data field or removes it when cleared so conditional selectors fall back to defaults. */
+        function setOrRemoveData(ele, key, value) {
+            if (value !== undefined && value !== null && value !== '') {
+                ele.data(key, value);
+            } else {
+                ele.removeData(key);
+            }
+        }
+
+        function getNetAnnotations(netId, create = false) {
+            if (!annotationsFile || typeof annotationsFile !== 'object') {
+                annotationsFile = { version: 1, networks: {} };
+            }
+            if (!annotationsFile.networks || typeof annotationsFile.networks !== 'object') {
+                annotationsFile.networks = {};
+            }
+            if (!annotationsFile.networks[netId]) {
+                if (!create) {
+                    return null;
+                }
+                annotationsFile.networks[netId] = {};
+            }
+            return annotationsFile.networks[netId];
+        }
+
+        function getNodeAnnotation(nodeId) {
+            return getNetAnnotations(currentNetworkId)?.nodes?.[nodeId] ?? {};
+        }
+
+        function getLinkAnnotation(linkId) {
+            return getNetAnnotations(currentNetworkId)?.links?.[linkId] ?? {};
+        }
+
+        function setNodeAnnotation(nodeId, ann) {
+            const netAnn = getNetAnnotations(currentNetworkId, true);
+            netAnn.nodes = netAnn.nodes || {};
+            const cleaned = {};
+            if (ann.color) {
+                cleaned.color = ann.color;
+            }
+            if (ann.shape) {
+                cleaned.shape = ann.shape;
+            }
+            if (Object.keys(cleaned).length > 0) {
+                netAnn.nodes[nodeId] = cleaned;
+            } else {
+                delete netAnn.nodes[nodeId];
+            }
+        }
+
+        function setLinkAnnotation(linkId, ann) {
+            const netAnn = getNetAnnotations(currentNetworkId, true);
+            netAnn.links = netAnn.links || {};
+            const cleaned = {};
+            if (ann.color) {
+                cleaned.color = ann.color;
+            }
+            if (ann.lineStyle) {
+                cleaned.lineStyle = ann.lineStyle;
+            }
+            if (ann.curveStyle) {
+                cleaned.curveStyle = ann.curveStyle;
+            }
+            if (typeof ann.width === 'number' && Number.isFinite(ann.width) && ann.width > 0) {
+                cleaned.width = ann.width;
+            }
+            if (Object.keys(cleaned).length > 0) {
+                netAnn.links[linkId] = cleaned;
+            } else {
+                delete netAnn.links[linkId];
+            }
+        }
+
+        function moveNodeAnnotation(oldId, newId) {
+            const netAnn = getNetAnnotations(currentNetworkId);
+            if (!netAnn?.nodes?.[oldId]) {
+                return false;
+            }
+            netAnn.nodes[newId] = netAnn.nodes[oldId];
+            delete netAnn.nodes[oldId];
+            return true;
+        }
+
+        function moveLinkAnnotation(oldId, newId) {
+            const netAnn = getNetAnnotations(currentNetworkId);
+            if (!netAnn?.links?.[oldId]) {
+                return false;
+            }
+            netAnn.links[newId] = netAnn.links[oldId];
+            delete netAnn.links[oldId];
+            return true;
+        }
+
+        /** Removes annotation entries for nodes/links no longer present in the active network. */
+        function pruneNetworkAnnotations() {
+            const netAnn = getNetAnnotations(currentNetworkId);
+            if (!netAnn) {
+                return;
+            }
+            const nodeIds = new Set(cy.nodes().map((n) => n.id()));
+            const linkIds = new Set(cy.edges().map((e) => e.id()));
+            if (netAnn.nodes) {
+                for (const id of Object.keys(netAnn.nodes)) {
+                    if (!nodeIds.has(id)) {
+                        delete netAnn.nodes[id];
+                    }
+                }
+            }
+            if (netAnn.links) {
+                for (const id of Object.keys(netAnn.links)) {
+                    if (!linkIds.has(id)) {
+                        delete netAnn.links[id];
+                    }
+                }
+            }
+        }
+
+        /** Applies stored color/shape/line overrides from `annotationsFile` onto Cytoscape elements. */
+        function applyAnnotationsToGraph() {
+            cy.nodes().forEach((n) => {
+                const ann = getNodeAnnotation(n.id());
+                setOrRemoveData(n, 'customColor', ann.color);
+                setOrRemoveData(n, 'customShape', ann.shape);
+            });
+            cy.edges().forEach((e) => {
+                const ann = getLinkAnnotation(e.id());
+                setOrRemoveData(e, 'customColor', ann.color);
+                setOrRemoveData(e, 'customLineStyle', ann.lineStyle);
+                setOrRemoveData(e, 'customCurveStyle', ann.curveStyle);
+                setOrRemoveData(e, 'customWidth', ann.width);
+            });
+        }
+
+        /** Sends the current visual annotation state to the extension host to save `.annote.json`. */
+        function emitAnnotationsUpdate() {
+            vscode.postMessage({
+                type: 'updateAnnotations',
+                payload: annotationsFile
+            });
+        }
+
+        /**
+         * Serializes the current Cytoscape graph back to the extension host so the YAML file
+         * (and optionally `.annote.json`) is updated immediately.
+         */
+        function emitTopologyUpdate(includeAnnotations = false) {
+            const nodes = cy.nodes().map((n) => {
+                const tps = normalizeNodeTps(n.id(), n.data('tps'));
+                const supportingNodes = Array.isArray(n.data('supportingNodes'))
+                    ? n.data('supportingNodes')
+                    : [];
+                return {
+                    id: n.id(),
+                    tps,
+                    supportingNodes,
+                    l3Attributes: n.data('l3Attributes'),
+                    l2Attributes: n.data('l2Attributes'),
+                    extra: n.data('extra')
+                };
+            });
+
+            const links = cy.edges().map((e) => ({
+                id: e.id(),
+                source: e.data('source'),
+                target: e.data('target'),
+                sourceTp: e.data('sourceTp') ?? '',
+                targetTp: e.data('targetTp') ?? '',
+                supportingLinks: Array.isArray(e.data('supportingLinks'))
+                    ? e.data('supportingLinks')
+                    : [],
+                l3Attributes: e.data('l3Attributes'),
+                l2Attributes: e.data('l2Attributes'),
+                extra: e.data('extra')
+            }));
+
+            syncLocalNetworkSummary(nodes, links);
+
+            const payload = {
+                networkIndex: currentNetworkIndex,
+                networkId: currentNetworkId,
+                networkTypes: currentNetworkTypes,
+                l3TopologyAttributes: currentL3TopoAttrs,
+                l2TopologyAttributes: currentL2TopoAttrs,
+                nodes,
+                links
+            };
+            if (includeAnnotations) {
+                payload.annotations = annotationsFile;
+            }
+
+            vscode.postMessage({
+                type: 'updateTopology',
+                payload
+            });
+        }
+
+        function runLayout() {
+            cy.layout({ name: 'cose', animate: true, animationDuration: 250 }).run();
+        }
+
+        // --- Context Menu ---
+        /** Closes and clears the floating right-click context menu. */
+        function hideContextMenu() {
+            contextMenu.classList.remove('visible');
+            contextMenu.innerHTML = '';
+        }
+
+        function addMenuItem(label, onClick, isDanger = false) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = isDanger ? 'context-menu-item danger' : 'context-menu-item';
+            btn.textContent = label;
+            btn.addEventListener('click', () => {
+                hideContextMenu();
+                onClick();
+            });
+            contextMenu.appendChild(btn);
+        }
+
+        /**
+         * Positions and displays the custom context menu, clamping coordinates so it stays
+         * inside the webview viewport.
+         */
+        function showContextMenu(clientX, clientY, headerText, builder) {
+            contextMenu.innerHTML = '';
+            const header = document.createElement('div');
+            header.className = 'context-menu-header';
+            header.textContent = headerText;
+            contextMenu.appendChild(header);
+
+            builder();
+
+            contextMenu.classList.add('visible');
+            const rect = contextMenu.getBoundingClientRect();
+            const left = Math.min(clientX, window.innerWidth - rect.width - 8);
+            const top = Math.min(clientY, window.innerHeight - rect.height - 8);
+            contextMenu.style.left = `${Math.max(4, left)}px`;
+            contextMenu.style.top = `${Math.max(4, top)}px`;
+        }
+
+        cy.on('cxttap', 'node', (evt) => {
+            const node = evt.target;
+            cy.elements().unselect();
+            node.select();
+            const orig = evt.originalEvent;
+            showContextMenu(orig.clientX, orig.clientY, `Nœud : ${node.id()}`, () => {
+                addMenuItem('Renommer le nœud…', () => openRenameModal('node', node.id()));
+                addMenuItem('Attributs L2 / L3 (RFC 8944 / 8346)…', () => openNodeL2L3Modal(node.id()));
+                addMenuItem('Apparence (couleur / forme)…', () => openNodeAppearanceModal(node.id()));
+                addMenuItem('Gérer les dépendances…', () => openNodeDependenciesModal(node.id()));
+                const sep = document.createElement('div');
+                sep.className = 'context-menu-separator';
+                contextMenu.appendChild(sep);
+                addMenuItem(
+                    'Supprimer le nœud',
+                    () => {
+                        node.remove();
+                        pruneNetworkAnnotations();
+                        emitTopologyUpdate(true);
+                    },
+                    true
+                );
+            });
+        });
+
+        cy.on('cxttap', 'edge', (evt) => {
+            const edge = evt.target;
+            cy.elements().unselect();
+            edge.select();
+            const orig = evt.originalEvent;
+            showContextMenu(orig.clientX, orig.clientY, `Lien : ${edge.id()}`, () => {
+                addMenuItem('Renommer le lien…', () => openRenameModal('edge', edge.id()));
+                addMenuItem('Attributs L2 / L3 (RFC 8944 / 8346)…', () => openLinkL2L3Modal(edge.id()));
+                addMenuItem('Apparence (couleur / forme)…', () => openLinkAppearanceModal(edge.id()));
+                addMenuItem('Gérer les dépendances…', () => openLinkDependenciesModal(edge.id()));
+                const sep = document.createElement('div');
+                sep.className = 'context-menu-separator';
+                contextMenu.appendChild(sep);
+                addMenuItem(
+                    'Supprimer le lien',
+                    () => {
+                        edge.remove();
+                        pruneNetworkAnnotations();
+                        emitTopologyUpdate(true);
+                    },
+                    true
+                );
+            });
+        });
+
+        cy.on('tap pan zoom', hideContextMenu);
+        document.addEventListener('click', (e) => {
+            if (!contextMenu.contains(e.target)) {
+                hideContextMenu();
+            }
+        });
+
+        // --- Modal Helpers ---
+        /** Closes the active modal dialog and clears its dynamic DOM content. */
+        function closeModal() {
+            modalOverlay.classList.remove('visible');
+            modalBody.innerHTML = '';
+            modalFooter.innerHTML = '';
+        }
+
+        document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+        modalOverlay.addEventListener('click', (e) => {
+            if (e.target === modalOverlay) {
+                closeModal();
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                hideContextMenu();
+                if (modalOverlay.classList.contains('visible')) {
+                    closeModal();
+                }
+            }
+        });
+
+        function openModal(title, renderFn) {
+            hideContextMenu();
+            modalTitle.textContent = title;
+            modalBody.innerHTML = '';
+            modalFooter.innerHTML = '';
+            renderFn(modalBody, modalFooter);
+            modalOverlay.classList.add('visible');
+        }
+
+        function makeButton(label, className, onClick) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            if (className) {
+                btn.className = className;
+            }
+            btn.textContent = label;
+            btn.addEventListener('click', onClick);
+            return btn;
+        }
+
+        function createDatalist(id, values) {
+            const dl = document.createElement('datalist');
+            dl.id = id;
+            values.forEach((v) => {
+                const opt = document.createElement('option');
+                opt.value = v;
+                dl.appendChild(opt);
+            });
+            return dl;
+        }
+
+        function updateDatalistOptions(dl, values) {
+            dl.innerHTML = '';
+            values.forEach((v) => {
+                const opt = document.createElement('option');
+                opt.value = v;
+                dl.appendChild(opt);
+            });
+        }
+
+        // --- Rename Operations ---
+        /**
+         * Renames a node's `node-id` (`oldId` -> `newId`).
+         * Cytoscape element IDs are immutable, so the node and its connected edges are
+         * recreated at the same canvas position while updating intra-network references
+         * and moving any `.annote.json` entry.
+         */
+        function renameNode(oldId, newId) {
+            const oldNode = cy.getElementById(oldId);
+            if (oldNode.length === 0 || oldId === newId) {
+                return;
+            }
+
+            const pos = { ...oldNode.position() };
+            const tps = normalizeNodeTps(oldId, oldNode.data('tps'));
+            const supportingNodes = [...(oldNode.data('supportingNodes') || [])];
+            const l3Attributes = oldNode.data('l3Attributes');
+            const l2Attributes = oldNode.data('l2Attributes');
+            const extra = oldNode.data('extra');
+
+            const connectedEdges = oldNode.connectedEdges().map((e) => ({
+                id: e.id(),
+                source: e.data('source') === oldId ? newId : e.data('source'),
+                target: e.data('target') === oldId ? newId : e.data('target'),
+                sourceTp: e.data('sourceTp') ?? '',
+                targetTp: e.data('targetTp') ?? '',
+                supportingLinks: [...(e.data('supportingLinks') || [])],
+                l3Attributes: e.data('l3Attributes'),
+                l2Attributes: e.data('l2Attributes'),
+                extra: e.data('extra')
+            }));
+
+            oldNode.remove();
+
+            cy.add({
+                group: 'nodes',
+                position: pos,
+                data: {
+                    id: newId,
+                    label: computeNodeLabel(newId, l2Attributes, l3Attributes, tps),
+                    tps,
+                    supportingNodes,
+                    l3Attributes,
+                    l2Attributes,
+                    extra,
+                    hasDependencies: computeNodeHasDeps(tps, supportingNodes)
+                }
+            });
+
+            connectedEdges.forEach((edgeData) => {
+                cy.add({
+                    group: 'edges',
+                    data: {
+                        ...edgeData,
+                        label: computeEdgeLabel(edgeData.id, edgeData.l2Attributes, edgeData.l3Attributes),
+                        hasDependencies: edgeData.supportingLinks.length > 0
+                    }
+                });
+            });
+
+            // Update any intra-network supporting-node / supporting-termination-point references
+            cy.nodes().forEach((n) => {
+                let changed = false;
+                const snList = (n.data('supportingNodes') || []).map((sn) => {
+                    if (sn.networkRef === currentNetworkId && sn.nodeRef === oldId) {
+                        changed = true;
+                        return { ...sn, nodeRef: newId };
+                    }
+                    return sn;
+                });
+                const nTps = normalizeNodeTps(n.id(), n.data('tps')).map((tp) => ({
+                    ...tp,
+                    supportingTps: (tp.supportingTps || []).map((stp) => {
+                        if (stp.networkRef === currentNetworkId && stp.nodeRef === oldId) {
+                            changed = true;
+                            return { ...stp, nodeRef: newId };
+                        }
+                        return stp;
+                    })
+                }));
+                if (changed) {
+                    n.data('supportingNodes', snList);
+                    n.data('tps', nTps);
+                    n.data('hasDependencies', computeNodeHasDeps(nTps, snList));
+                }
+            });
+
+            const annMoved = moveNodeAnnotation(oldId, newId);
+            applyAnnotationsToGraph();
+            cy.getElementById(newId).select();
+            emitTopologyUpdate(annMoved);
+        }
+
+        /**
+         * Renames a link's `link-id` (`oldId` -> `newId`) by recreating the edge in Cytoscape
+         * and updating intra-network `supporting-link` references plus `.annote.json`.
+         */
+        function renameEdge(oldId, newId) {
+            const oldEdge = cy.getElementById(oldId);
+            if (oldEdge.length === 0 || oldId === newId) {
+                return;
+            }
+
+            const l3Attributes = oldEdge.data('l3Attributes');
+            const l2Attributes = oldEdge.data('l2Attributes');
+            const data = {
+                id: newId,
+                label: computeEdgeLabel(newId, l2Attributes, l3Attributes),
+                source: oldEdge.data('source'),
+                target: oldEdge.data('target'),
+                sourceTp: oldEdge.data('sourceTp') ?? '',
+                targetTp: oldEdge.data('targetTp') ?? '',
+                supportingLinks: [...(oldEdge.data('supportingLinks') || [])],
+                l3Attributes,
+                l2Attributes,
+                extra: oldEdge.data('extra')
+            };
+
+            oldEdge.remove();
+            cy.add({
+                group: 'edges',
+                data: {
+                    ...data,
+                    hasDependencies: data.supportingLinks.length > 0
+                }
+            });
+
+            // Update any intra-network supporting-link references
+            cy.edges().forEach((e) => {
+                const slList = e.data('supportingLinks') || [];
+                let changed = false;
+                const nextSl = slList.map((sl) => {
+                    if (sl.networkRef === currentNetworkId && sl.linkRef === oldId) {
+                        changed = true;
+                        return { ...sl, linkRef: newId };
+                    }
+                    return sl;
+                });
+                if (changed) {
+                    e.data('supportingLinks', nextSl);
+                    e.data('hasDependencies', nextSl.length > 0);
+                }
+            });
+
+            const annMoved = moveLinkAnnotation(oldId, newId);
+            applyAnnotationsToGraph();
+            cy.getElementById(newId).select();
+            emitTopologyUpdate(annMoved);
+        }
+
+        /** Opens a modal prompt to rename a node/link or create a new network layer. */
+        function openRenameModal(kind, currentId) {
+            const title =
+                kind === 'node'
+                    ? `Renommer le nœud « ${currentId} »`
+                    : kind === 'edge'
+                      ? `Renommer le lien « ${currentId} »`
+                      : 'Ajouter un réseau RFC 8345';
+
+            openModal(title, (body, footer) => {
+                const row = document.createElement('div');
+                row.className = 'field-row';
+                const label = document.createElement('label');
+                label.textContent =
+                    kind === 'node' ? 'node-id :' : kind === 'edge' ? 'link-id :' : 'network-id :';
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.value = currentId;
+
+                const err = document.createElement('div');
+                err.className = 'inline-error';
+
+                row.appendChild(label);
+                row.appendChild(input);
+                body.appendChild(row);
+                body.appendChild(err);
+
+                const submit = () => {
+                    const nextId = input.value.trim();
+                    if (!nextId) {
+                        err.textContent = "L'identifiant ne peut pas être vide.";
+                        err.classList.add('visible');
+                        return;
+                    }
+                    if (kind === 'network') {
+                        if (allNetworks.some((n) => n.networkId === nextId)) {
+                            err.textContent = `Le réseau « ${nextId} » existe déjà.`;
+                            err.classList.add('visible');
+                            return;
+                        }
+                        closeModal();
+                        vscode.postMessage({ type: 'addNetwork', networkId: nextId });
+                        return;
+                    }
+                    if (nextId !== currentId && cy.getElementById(nextId).length > 0) {
+                        err.textContent = `L'identifiant « ${nextId} » est déjà utilisé.`;
+                        err.classList.add('visible');
+                        return;
+                    }
+                    closeModal();
+                    if (kind === 'node') {
+                        renameNode(currentId, nextId);
+                    } else {
+                        renameEdge(currentId, nextId);
+                    }
+                };
+
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        submit();
+                    }
+                });
+
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(makeButton('Enregistrer', '', submit));
+                setTimeout(() => {
+                    input.focus();
+                    input.select();
+                }, 0);
+            });
+        }
+
+        // --- Appearance Modals (.annote.json) ---
+        // Note: window.prompt/alert/confirm are blocked in VS Code webviews, so all dialogs are HTML modals.
+        const COLOR_SWATCHES = [
+            '#0e639c',
+            '#4ec9b0',
+            '#2e7d32',
+            '#d97706',
+            '#c62828',
+            '#6a1b9a',
+            '#00838f',
+            '#546e7a'
+        ];
+
+        function buildColorControl(initialColor, defaultHex, onChange) {
+            const container = document.createElement('div');
+            container.style.display = 'flex';
+            container.style.flexDirection = 'column';
+            container.style.gap = '6px';
+
+            const row = document.createElement('div');
+            row.className = 'field-row';
+            const label = document.createElement('label');
+            label.textContent = 'Couleur :';
+            const picker = document.createElement('input');
+            picker.type = 'color';
+            picker.value = initialColor || defaultHex;
+            const hexLabel = document.createElement('span');
+            hexLabel.textContent = initialColor ? initialColor : `Par défaut (${defaultHex})`;
+
+            picker.addEventListener('input', () => {
+                hexLabel.textContent = picker.value;
+                onChange(picker.value);
+            });
+
+            const clearColorBtn = makeButton('Défaut', 'secondary small', () => {
+                picker.value = defaultHex;
+                hexLabel.textContent = `Par défaut (${defaultHex})`;
+                onChange('');
+            });
+
+            row.append(label, picker, hexLabel, clearColorBtn);
+
+            const swatches = document.createElement('div');
+            swatches.className = 'swatch-row';
+            COLOR_SWATCHES.forEach((hex) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'swatch';
+                btn.style.backgroundColor = hex;
+                btn.title = hex;
+                btn.addEventListener('click', () => {
+                    picker.value = hex;
+                    hexLabel.textContent = hex;
+                    onChange(hex);
+                });
+                swatches.appendChild(btn);
+            });
+
+            container.append(row, swatches);
+            return container;
+        }
+
+        /** Opens the modal to edit a node's background color and shape in `.annote.json`. */
+        function openNodeAppearanceModal(nodeId) {
+            const node = cy.getElementById(nodeId);
+            if (node.length === 0) {
+                return;
+            }
+            const existing = getNodeAnnotation(nodeId);
+            let draftColor = existing.color ?? '';
+            let draftShape = existing.shape ?? '';
+
+            openModal(`Apparence du nœud « ${nodeId} »`, (body, footer) => {
+                const sec = document.createElement('div');
+                sec.className = 'section';
+
+                const colorCtrl = buildColorControl(draftColor, '#0e639c', (val) => {
+                    draftColor = val;
+                });
+
+                const shapeRow = document.createElement('div');
+                shapeRow.className = 'field-row';
+                const shapeLabel = document.createElement('label');
+                shapeLabel.textContent = 'Forme :';
+                const shapeSel = document.createElement('select');
+                const shapes = [
+                    { value: '', label: 'Par défaut (rectangle arrondi)' },
+                    { value: 'roundrectangle', label: 'Rectangle arrondi' },
+                    { value: 'rectangle', label: 'Rectangle' },
+                    { value: 'ellipse', label: 'Cercle / Ellipse' },
+                    { value: 'diamond', label: 'Losange' },
+                    { value: 'hexagon', label: 'Hexagone' },
+                    { value: 'triangle', label: 'Triangle' },
+                    { value: 'pentagon', label: 'Pentagone' },
+                    { value: 'octagon', label: 'Octogone' },
+                    { value: 'star', label: 'Étoile' }
+                ];
+                shapes.forEach((s) => {
+                    const opt = document.createElement('option');
+                    opt.value = s.value;
+                    opt.textContent = s.label;
+                    if (s.value === draftShape) {
+                        opt.selected = true;
+                    }
+                    shapeSel.appendChild(opt);
+                });
+                shapeSel.addEventListener('change', () => {
+                    draftShape = shapeSel.value;
+                });
+                shapeRow.append(shapeLabel, shapeSel);
+
+                const note = document.createElement('div');
+                note.className = 'section-subtitle';
+                note.textContent =
+                    'Enregistré dans le fichier annexe .annote.json sans modifier le fichier YAML RFC 8345.';
+
+                sec.append(colorCtrl, shapeRow, note);
+                body.appendChild(sec);
+
+                footer.appendChild(
+                    makeButton('Réinitialiser', 'secondary', () => {
+                        setNodeAnnotation(nodeId, {});
+                        applyAnnotationsToGraph();
+                        closeModal();
+                        emitAnnotationsUpdate();
+                    })
+                );
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Enregistrer', '', () => {
+                        setNodeAnnotation(nodeId, {
+                            color: draftColor || undefined,
+                            shape: draftShape || undefined
+                        });
+                        applyAnnotationsToGraph();
+                        closeModal();
+                        emitAnnotationsUpdate();
+                    })
+                );
+            });
+        }
+
+        /** Opens the modal to edit a link's color, stroke style, curve shape, and width in `.annote.json`. */
+        function openLinkAppearanceModal(edgeId) {
+            const edge = cy.getElementById(edgeId);
+            if (edge.length === 0) {
+                return;
+            }
+            const existing = getLinkAnnotation(edgeId);
+            let draftColor = existing.color ?? '';
+            let draftLineStyle = existing.lineStyle ?? '';
+            let draftCurveStyle = existing.curveStyle ?? '';
+            let draftWidth = existing.width ? String(existing.width) : '';
+
+            openModal(`Apparence du lien « ${edgeId} »`, (body, footer) => {
+                const sec = document.createElement('div');
+                sec.className = 'section';
+
+                const colorCtrl = buildColorControl(draftColor, '#4ec9b0', (val) => {
+                    draftColor = val;
+                });
+
+                const styleRow = document.createElement('div');
+                styleRow.className = 'field-row';
+                const styleLabel = document.createElement('label');
+                styleLabel.textContent = 'Style de trait :';
+                const styleSel = document.createElement('select');
+                [
+                    { value: '', label: 'Par défaut' },
+                    { value: 'solid', label: 'Trait plein (solid)' },
+                    { value: 'dashed', label: 'Tirets (dashed)' },
+                    { value: 'dotted', label: 'Pointillés (dotted)' }
+                ].forEach((optData) => {
+                    const opt = document.createElement('option');
+                    opt.value = optData.value;
+                    opt.textContent = optData.label;
+                    if (optData.value === draftLineStyle) {
+                        opt.selected = true;
+                    }
+                    styleSel.appendChild(opt);
+                });
+                styleSel.addEventListener('change', () => {
+                    draftLineStyle = styleSel.value;
+                });
+                styleRow.append(styleLabel, styleSel);
+
+                const curveRow = document.createElement('div');
+                curveRow.className = 'field-row';
+                const curveLabel = document.createElement('label');
+                curveLabel.textContent = 'Forme du tracé :';
+                const curveSel = document.createElement('select');
+                [
+                    { value: '', label: 'Par défaut (courbe)' },
+                    { value: 'bezier', label: 'Courbe (bezier)' },
+                    { value: 'straight', label: 'Ligne droite (straight)' },
+                    { value: 'taxi', label: 'Orthogonale (taxi)' }
+                ].forEach((optData) => {
+                    const opt = document.createElement('option');
+                    opt.value = optData.value;
+                    opt.textContent = optData.label;
+                    if (optData.value === draftCurveStyle) {
+                        opt.selected = true;
+                    }
+                    curveSel.appendChild(opt);
+                });
+                curveSel.addEventListener('change', () => {
+                    draftCurveStyle = curveSel.value;
+                });
+                curveRow.append(curveLabel, curveSel);
+
+                const widthRow = document.createElement('div');
+                widthRow.className = 'field-row';
+                const widthLabel = document.createElement('label');
+                widthLabel.textContent = 'Épaisseur :';
+                const widthInput = document.createElement('input');
+                widthInput.type = 'number';
+                widthInput.min = '1';
+                widthInput.max = '10';
+                widthInput.step = '0.5';
+                widthInput.placeholder = '2.5 (par défaut)';
+                widthInput.value = draftWidth;
+                widthInput.addEventListener('input', () => {
+                    draftWidth = widthInput.value.trim();
+                });
+                widthRow.append(widthLabel, widthInput);
+
+                const note = document.createElement('div');
+                note.className = 'section-subtitle';
+                note.textContent =
+                    'Enregistré dans le fichier annexe .annote.json sans modifier le fichier YAML RFC 8345.';
+
+                sec.append(colorCtrl, styleRow, curveRow, widthRow, note);
+                body.appendChild(sec);
+
+                footer.appendChild(
+                    makeButton('Réinitialiser', 'secondary', () => {
+                        setLinkAnnotation(edgeId, {});
+                        applyAnnotationsToGraph();
+                        closeModal();
+                        emitAnnotationsUpdate();
+                    })
+                );
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Enregistrer', '', () => {
+                        const parsedWidth = draftWidth ? Number(draftWidth) : undefined;
+                        setLinkAnnotation(edgeId, {
+                            color: draftColor || undefined,
+                            lineStyle: draftLineStyle || undefined,
+                            curveStyle: draftCurveStyle || undefined,
+                            width:
+                                parsedWidth && Number.isFinite(parsedWidth) && parsedWidth > 0
+                                    ? parsedWidth
+                                    : undefined
+                        });
+                        applyAnnotationsToGraph();
+                        closeModal();
+                        emitAnnotationsUpdate();
+                    })
+                );
+            });
+        }
+
+        // --- Node Dependencies Modal ---
+        /** Opens the modal to manage RFC 8345 `supporting-node`, `termination-point`s, and connected links. */
+        function openNodeDependenciesModal(nodeId) {
+            const node = cy.getElementById(nodeId);
+            if (node.length === 0) {
+                return;
+            }
+
+            let draftSupportingNodes = JSON.parse(JSON.stringify(node.data('supportingNodes') || []));
+            let draftTps = JSON.parse(JSON.stringify(normalizeNodeTps(nodeId, node.data('tps'))));
+            const tpRenameMap = new Map(); // originalTpId -> currentTpId
+
+            openModal(`Dépendances du nœud « ${nodeId} »`, (body, footer) => {
+                const networkNames = allNetworks.map((n) => n.networkId);
+                const netDatalist = createDatalist('dl-node-networks', networkNames);
+                const nodeDatalist = createDatalist('dl-node-refs', []);
+                const stpNetDatalist = createDatalist('dl-stp-networks', networkNames);
+                const stpNodeDatalist = createDatalist('dl-stp-nodes', []);
+                const stpTpDatalist = createDatalist('dl-stp-tps', []);
+                body.append(netDatalist, nodeDatalist, stpNetDatalist, stpNodeDatalist, stpTpDatalist);
+
+                // Section 1: supporting-node
+                const snSection = document.createElement('div');
+                snSection.className = 'section';
+                const snTitle = document.createElement('div');
+                snTitle.className = 'section-title';
+                snTitle.textContent = 'supporting-node (nœuds sous-jacents RFC 8345)';
+                const snSub = document.createElement('div');
+                snSub.className = 'section-subtitle';
+                snSub.textContent = 'Dépendances vers un nœud d’un réseau sous-jacent (network-ref, node-ref).';
+                const snList = document.createElement('div');
+                snList.className = 'item-list';
+
+                const renderSupportingNodes = () => {
+                    snList.innerHTML = '';
+                    if (draftSupportingNodes.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = 'Aucune dépendance supporting-node.';
+                        snList.appendChild(empty);
+                        return;
+                    }
+                    draftSupportingNodes.forEach((sn, idx) => {
+                        const card = document.createElement('div');
+                        card.className = 'item-card';
+                        const info = document.createElement('span');
+                        info.textContent = `${sn.networkRef} / ${sn.nodeRef}`;
+                        const delBtn = makeButton('Supprimer', 'danger small', () => {
+                            draftSupportingNodes.splice(idx, 1);
+                            renderSupportingNodes();
+                        });
+                        card.append(info, delBtn);
+                        snList.appendChild(card);
+                    });
+                };
+
+                const snAddRow = document.createElement('div');
+                snAddRow.className = 'field-row';
+                const snNetInput = document.createElement('input');
+                snNetInput.type = 'text';
+                snNetInput.placeholder = 'network-ref';
+                snNetInput.setAttribute('list', 'dl-node-networks');
+                const snNodeInput = document.createElement('input');
+                snNodeInput.type = 'text';
+                snNodeInput.placeholder = 'node-ref';
+                snNodeInput.setAttribute('list', 'dl-node-refs');
+
+                const refreshNodeSuggestions = () => {
+                    const targetNet = allNetworks.find((n) => n.networkId === snNetInput.value.trim());
+                    updateDatalistOptions(
+                        nodeDatalist,
+                        targetNet ? targetNet.nodes.map((n) => n.id) : []
+                    );
+                };
+                snNetInput.addEventListener('input', refreshNodeSuggestions);
+
+                const snErr = document.createElement('div');
+                snErr.className = 'inline-error';
+
+                const snAddBtn = makeButton('+ Ajouter', 'secondary small', () => {
+                    const networkRef = snNetInput.value.trim();
+                    const nodeRef = snNodeInput.value.trim();
+                    if (!networkRef || !nodeRef) {
+                        snErr.textContent = 'Renseignez network-ref et node-ref.';
+                        snErr.classList.add('visible');
+                        return;
+                    }
+                    const exists = draftSupportingNodes.some(
+                        (item) => item.networkRef === networkRef && item.nodeRef === nodeRef
+                    );
+                    if (exists) {
+                        snErr.textContent = 'Cette dépendance supporting-node existe déjà.';
+                        snErr.classList.add('visible');
+                        return;
+                    }
+                    snErr.classList.remove('visible');
+                    draftSupportingNodes.push({ networkRef, nodeRef });
+                    snNodeInput.value = '';
+                    renderSupportingNodes();
+                });
+
+                snAddRow.append(snNetInput, snNodeInput, snAddBtn);
+                snSection.append(snTitle, snSub, snList, snAddRow, snErr);
+
+                // Section 2: termination-point & supporting-termination-point
+                const tpSection = document.createElement('div');
+                tpSection.className = 'section';
+                const tpTitle = document.createElement('div');
+                tpTitle.className = 'section-title';
+                tpTitle.textContent = 'termination-point & supporting-termination-point';
+                const tpList = document.createElement('div');
+                tpList.className = 'item-list';
+
+                const tpErr = document.createElement('div');
+                tpErr.className = 'inline-error';
+
+                const renderTps = () => {
+                    tpList.innerHTML = '';
+                    if (draftTps.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = 'Aucun point de terminaison.';
+                        tpList.appendChild(empty);
+                        return;
+                    }
+
+                    draftTps.forEach((tp, tpIdx) => {
+                        const card = document.createElement('div');
+                        card.className = 'item-card-col';
+
+                        const headerRow = document.createElement('div');
+                        headerRow.className = 'field-row';
+                        const tpInput = document.createElement('input');
+                        tpInput.type = 'text';
+                        tpInput.value = tp.id;
+                        tpInput.title = 'tp-id';
+
+                        tpInput.addEventListener('change', () => {
+                            const nextTpId = tpInput.value.trim();
+                            if (!nextTpId) {
+                                tpInput.value = tp.id;
+                                return;
+                            }
+                            if (
+                                nextTpId !== tp.id &&
+                                draftTps.some((other, i) => i !== tpIdx && other.id === nextTpId)
+                            ) {
+                                tpErr.textContent = `Le tp-id « ${nextTpId} » existe déjà sur ce nœud.`;
+                                tpErr.classList.add('visible');
+                                tpInput.value = tp.id;
+                                return;
+                            }
+                            tpErr.classList.remove('visible');
+                            // Track rename for connected links
+                            const prevOrig = [...tpRenameMap.entries()].find(
+                                ([, val]) => val === tp.id
+                            )?.[0];
+                            tpRenameMap.set(prevOrig ?? tp.id, nextTpId);
+                            tp.id = nextTpId;
+                        });
+
+                        const delTpBtn = makeButton('Supprimer TP', 'danger small', () => {
+                            draftTps.splice(tpIdx, 1);
+                            renderTps();
+                        });
+
+                        headerRow.append(tpInput, delTpBtn);
+                        card.appendChild(headerRow);
+
+                        // supporting-termination-point sublist
+                        const stpSub = document.createElement('div');
+                        stpSub.className = 'sublist';
+
+                        const stps = tp.supportingTps || [];
+                        stps.forEach((stp, stpIdx) => {
+                            const stpRow = document.createElement('div');
+                            stpRow.className = 'item-card';
+                            const txt = document.createElement('span');
+                            txt.textContent = `supporting-tp : ${stp.networkRef} / ${stp.nodeRef} / ${stp.tpRef}`;
+                            const rmBtn = makeButton('×', 'danger small', () => {
+                                tp.supportingTps.splice(stpIdx, 1);
+                                renderTps();
+                            });
+                            stpRow.append(txt, rmBtn);
+                            stpSub.appendChild(stpRow);
+                        });
+
+                        const addStpRow = document.createElement('div');
+                        addStpRow.className = 'field-row';
+                        const stpNet = document.createElement('input');
+                        stpNet.type = 'text';
+                        stpNet.placeholder = 'network-ref';
+                        stpNet.setAttribute('list', 'dl-stp-networks');
+                        const stpNode = document.createElement('input');
+                        stpNode.type = 'text';
+                        stpNode.placeholder = 'node-ref';
+                        stpNode.setAttribute('list', 'dl-stp-nodes');
+                        const stpTp = document.createElement('input');
+                        stpTp.type = 'text';
+                        stpTp.placeholder = 'tp-ref';
+                        stpTp.setAttribute('list', 'dl-stp-tps');
+
+                        stpNet.addEventListener('input', () => {
+                            const net = allNetworks.find((n) => n.networkId === stpNet.value.trim());
+                            updateDatalistOptions(
+                                stpNodeDatalist,
+                                net ? net.nodes.map((n) => n.id) : []
+                            );
+                        });
+                        stpNode.addEventListener('input', () => {
+                            const net = allNetworks.find((n) => n.networkId === stpNet.value.trim());
+                            const refNode = net?.nodes.find((n) => n.id === stpNode.value.trim());
+                            updateDatalistOptions(stpTpDatalist, refNode ? refNode.tps : []);
+                        });
+
+                        const addStpBtn = makeButton('+ Sup. TP', 'secondary small', () => {
+                            const networkRef = stpNet.value.trim();
+                            const nodeRef = stpNode.value.trim();
+                            const tpRef = stpTp.value.trim();
+                            if (!networkRef || !nodeRef || !tpRef) {
+                                tpErr.textContent =
+                                    'Renseignez network-ref, node-ref et tp-ref pour supporting-termination-point.';
+                                tpErr.classList.add('visible');
+                                return;
+                            }
+                            tpErr.classList.remove('visible');
+                            tp.supportingTps = tp.supportingTps || [];
+                            const dup = tp.supportingTps.some(
+                                (s) =>
+                                    s.networkRef === networkRef &&
+                                    s.nodeRef === nodeRef &&
+                                    s.tpRef === tpRef
+                            );
+                            if (!dup) {
+                                tp.supportingTps.push({ networkRef, nodeRef, tpRef });
+                            }
+                            renderTps();
+                        });
+
+                        addStpRow.append(stpNet, stpNode, stpTp, addStpBtn);
+                        stpSub.appendChild(addStpRow);
+                        card.appendChild(stpSub);
+                        tpList.appendChild(card);
+                    });
+                };
+
+                const tpAddRow = document.createElement('div');
+                tpAddRow.className = 'field-row';
+                const newTpInput = document.createElement('input');
+                newTpInput.type = 'text';
+                newTpInput.placeholder = `Nouveau tp-id (ex: ${nodeId}-tp${draftTps.length + 1})`;
+                const addTpBtn = makeButton('+ Ajouter TP', 'secondary small', () => {
+                    const tpId = newTpInput.value.trim();
+                    if (!tpId) {
+                        tpErr.textContent = 'Le tp-id ne peut pas être vide.';
+                        tpErr.classList.add('visible');
+                        return;
+                    }
+                    if (draftTps.some((tp) => tp.id === tpId)) {
+                        tpErr.textContent = `Le tp-id « ${tpId} » existe déjà.`;
+                        tpErr.classList.add('visible');
+                        return;
+                    }
+                    tpErr.classList.remove('visible');
+                    draftTps.push({ id: tpId, supportingTps: [] });
+                    newTpInput.value = '';
+                    renderTps();
+                });
+                tpAddRow.append(newTpInput, addTpBtn);
+
+                tpSection.append(tpTitle, tpList, tpAddRow, tpErr);
+
+                // Section 3: Connected links overview
+                const linksSection = document.createElement('div');
+                linksSection.className = 'section';
+                const linksTitle = document.createElement('div');
+                linksTitle.className = 'section-title';
+                linksTitle.textContent = 'Liens connectés à ce nœud';
+                const linksList = document.createElement('div');
+                linksList.className = 'item-list';
+
+                const renderConnectedLinks = () => {
+                    linksList.innerHTML = '';
+                    const connected = node.connectedEdges();
+                    if (connected.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = 'Aucun lien connecté.';
+                        linksList.appendChild(empty);
+                        return;
+                    }
+                    connected.forEach((edge) => {
+                        const card = document.createElement('div');
+                        card.className = 'item-card';
+                        const info = document.createElement('span');
+                        const srcTp = edge.data('sourceTp') ? ` (${edge.data('sourceTp')})` : '';
+                        const dstTp = edge.data('targetTp') ? ` (${edge.data('targetTp')})` : '';
+                        info.textContent = `${edge.id()} : ${edge.data('source')}${srcTp} ↔ ${edge.data('target')}${dstTp}`;
+                        const actions = document.createElement('div');
+                        actions.className = 'item-actions';
+                        const editBtn = makeButton('Gérer…', 'secondary small', () => {
+                            openLinkDependenciesModal(edge.id());
+                        });
+                        const delBtn = makeButton('Supprimer', 'danger small', () => {
+                            edge.remove();
+                            pruneNetworkAnnotations();
+                            emitTopologyUpdate(true);
+                            renderConnectedLinks();
+                        });
+                        actions.append(editBtn, delBtn);
+                        card.append(info, actions);
+                        linksList.appendChild(card);
+                    });
+                };
+
+                linksSection.append(linksTitle, linksList);
+
+                renderSupportingNodes();
+                renderTps();
+                renderConnectedLinks();
+
+                body.append(snSection, tpSection, linksSection);
+
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Enregistrer', '', () => {
+                        node.data('supportingNodes', draftSupportingNodes);
+                        node.data('tps', draftTps);
+                        node.data('hasDependencies', computeNodeHasDeps(draftTps, draftSupportingNodes));
+                        node.data(
+                            'label',
+                            computeNodeLabel(
+                                nodeId,
+                                node.data('l2Attributes'),
+                                node.data('l3Attributes'),
+                                draftTps
+                            )
+                        );
+
+                        if (tpRenameMap.size > 0) {
+                            node.connectedEdges().forEach((edge) => {
+                                if (edge.data('source') === nodeId) {
+                                    const oldTp = edge.data('sourceTp');
+                                    if (tpRenameMap.has(oldTp)) {
+                                        edge.data('sourceTp', tpRenameMap.get(oldTp));
+                                    }
+                                }
+                                if (edge.data('target') === nodeId) {
+                                    const oldTp = edge.data('targetTp');
+                                    if (tpRenameMap.has(oldTp)) {
+                                        edge.data('targetTp', tpRenameMap.get(oldTp));
+                                    }
+                                }
+                            });
+                        }
+
+                        closeModal();
+                        applyAnnotationsToGraph();
+                        emitTopologyUpdate();
+                    })
+                );
+            });
+        }
+
+        // --- Link Dependencies Modal ---
+        /** Opens the modal to edit a link's `source`/`destination` endpoints and `supporting-link` dependencies. */
+        function openLinkDependenciesModal(edgeId) {
+            const edge = cy.getElementById(edgeId);
+            if (edge.length === 0) {
+                return;
+            }
+
+            let draftSupportingLinks = JSON.parse(JSON.stringify(edge.data('supportingLinks') || []));
+            let draftSource = edge.data('source');
+            let draftTarget = edge.data('target');
+            let draftSourceTp = edge.data('sourceTp') ?? '';
+            let draftTargetTp = edge.data('targetTp') ?? '';
+
+            openModal(`Dépendances du lien « ${edgeId} »`, (body, footer) => {
+                const networkNames = allNetworks.map((n) => n.networkId);
+                const netDatalist = createDatalist('dl-link-networks', networkNames);
+                const linkDatalist = createDatalist('dl-link-refs', []);
+                const srcTpDatalist = createDatalist('dl-src-tps', []);
+                const dstTpDatalist = createDatalist('dl-dst-tps', []);
+                body.append(netDatalist, linkDatalist, srcTpDatalist, dstTpDatalist);
+
+                // Section 1: Endpoints (source / destination)
+                const epSection = document.createElement('div');
+                epSection.className = 'section';
+                const epTitle = document.createElement('div');
+                epTitle.className = 'section-title';
+                epTitle.textContent = 'Extrémités du lien (source / destination)';
+
+                const nodeIds = cy.nodes().map((n) => n.id());
+
+                const fillNodeSelect = (sel, currentVal) => {
+                    sel.innerHTML = '';
+                    nodeIds.forEach((nid) => {
+                        const opt = document.createElement('option');
+                        opt.value = nid;
+                        opt.textContent = nid;
+                        if (nid === currentVal) {
+                            opt.selected = true;
+                        }
+                        sel.appendChild(opt);
+                    });
+                };
+
+                const updateNodeTpDatalist = (nid, datalist) => {
+                    const n = cy.getElementById(nid);
+                    const tps = n.length > 0 ? normalizeNodeTps(nid, n.data('tps')).map((t) => t.id) : [];
+                    updateDatalistOptions(datalist, tps);
+                };
+
+                const srcRow = document.createElement('div');
+                srcRow.className = 'field-row';
+                const srcLabel = document.createElement('label');
+                srcLabel.textContent = 'source :';
+                const srcNodeSel = document.createElement('select');
+                fillNodeSelect(srcNodeSel, draftSource);
+                const srcTpInput = document.createElement('input');
+                srcTpInput.type = 'text';
+                srcTpInput.value = draftSourceTp;
+                srcTpInput.placeholder = 'source-tp';
+                srcTpInput.setAttribute('list', 'dl-src-tps');
+                updateNodeTpDatalist(draftSource, srcTpDatalist);
+
+                srcNodeSel.addEventListener('change', () => {
+                    draftSource = srcNodeSel.value;
+                    updateNodeTpDatalist(draftSource, srcTpDatalist);
+                });
+                srcTpInput.addEventListener('input', () => {
+                    draftSourceTp = srcTpInput.value.trim();
+                });
+                srcRow.append(srcLabel, srcNodeSel, srcTpInput);
+
+                const dstRow = document.createElement('div');
+                dstRow.className = 'field-row';
+                const dstLabel = document.createElement('label');
+                dstLabel.textContent = 'destination :';
+                const dstNodeSel = document.createElement('select');
+                fillNodeSelect(dstNodeSel, draftTarget);
+                const dstTpInput = document.createElement('input');
+                dstTpInput.type = 'text';
+                dstTpInput.value = draftTargetTp;
+                dstTpInput.placeholder = 'dest-tp';
+                dstTpInput.setAttribute('list', 'dl-dst-tps');
+                updateNodeTpDatalist(draftTarget, dstTpDatalist);
+
+                dstNodeSel.addEventListener('change', () => {
+                    draftTarget = dstNodeSel.value;
+                    updateNodeTpDatalist(draftTarget, dstTpDatalist);
+                });
+                dstTpInput.addEventListener('input', () => {
+                    draftTargetTp = dstTpInput.value.trim();
+                });
+                dstRow.append(dstLabel, dstNodeSel, dstTpInput);
+
+                epSection.append(epTitle, srcRow, dstRow);
+
+                // Section 2: supporting-link
+                const slSection = document.createElement('div');
+                slSection.className = 'section';
+                const slTitle = document.createElement('div');
+                slTitle.className = 'section-title';
+                slTitle.textContent = 'supporting-link (liens sous-jacents RFC 8345)';
+                const slSub = document.createElement('div');
+                slSub.className = 'section-subtitle';
+                slSub.textContent = 'Dépendances vers un lien d’un réseau sous-jacent (network-ref, link-ref).';
+                const slList = document.createElement('div');
+                slList.className = 'item-list';
+
+                const renderSupportingLinks = () => {
+                    slList.innerHTML = '';
+                    if (draftSupportingLinks.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = 'Aucune dépendance supporting-link.';
+                        slList.appendChild(empty);
+                        return;
+                    }
+                    draftSupportingLinks.forEach((sl, idx) => {
+                        const card = document.createElement('div');
+                        card.className = 'item-card';
+                        const info = document.createElement('span');
+                        info.textContent = `${sl.networkRef} / ${sl.linkRef}`;
+                        const delBtn = makeButton('Supprimer', 'danger small', () => {
+                            draftSupportingLinks.splice(idx, 1);
+                            renderSupportingLinks();
+                        });
+                        card.append(info, delBtn);
+                        slList.appendChild(card);
+                    });
+                };
+
+                const slAddRow = document.createElement('div');
+                slAddRow.className = 'field-row';
+                const slNetInput = document.createElement('input');
+                slNetInput.type = 'text';
+                slNetInput.placeholder = 'network-ref';
+                slNetInput.setAttribute('list', 'dl-link-networks');
+                const slLinkInput = document.createElement('input');
+                slLinkInput.type = 'text';
+                slLinkInput.placeholder = 'link-ref';
+                slLinkInput.setAttribute('list', 'dl-link-refs');
+
+                slNetInput.addEventListener('input', () => {
+                    const targetNet = allNetworks.find((n) => n.networkId === slNetInput.value.trim());
+                    updateDatalistOptions(
+                        linkDatalist,
+                        targetNet ? targetNet.links.map((l) => l.id) : []
+                    );
+                });
+
+                const slErr = document.createElement('div');
+                slErr.className = 'inline-error';
+
+                const slAddBtn = makeButton('+ Ajouter', 'secondary small', () => {
+                    const networkRef = slNetInput.value.trim();
+                    const linkRef = slLinkInput.value.trim();
+                    if (!networkRef || !linkRef) {
+                        slErr.textContent = 'Renseignez network-ref et link-ref.';
+                        slErr.classList.add('visible');
+                        return;
+                    }
+                    const exists = draftSupportingLinks.some(
+                        (item) => item.networkRef === networkRef && item.linkRef === linkRef
+                    );
+                    if (exists) {
+                        slErr.textContent = 'Cette dépendance supporting-link existe déjà.';
+                        slErr.classList.add('visible');
+                        return;
+                    }
+                    slErr.classList.remove('visible');
+                    draftSupportingLinks.push({ networkRef, linkRef });
+                    slLinkInput.value = '';
+                    renderSupportingLinks();
+                });
+
+                slAddRow.append(slNetInput, slLinkInput, slAddBtn);
+                slSection.append(slTitle, slSub, slList, slAddRow, slErr);
+
+                renderSupportingLinks();
+                body.append(epSection, slSection);
+
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Enregistrer', '', () => {
+                        const endpointsChanged =
+                            draftSource !== edge.data('source') ||
+                            draftTarget !== edge.data('target');
+
+                        if (endpointsChanged) {
+                            const extra = edge.data('extra');
+                            const l3Attributes = edge.data('l3Attributes');
+                            const l2Attributes = edge.data('l2Attributes');
+                            edge.remove();
+                            cy.add({
+                                group: 'edges',
+                                data: {
+                                    id: edgeId,
+                                    label: computeEdgeLabel(edgeId, l2Attributes, l3Attributes),
+                                    source: draftSource,
+                                    target: draftTarget,
+                                    sourceTp: draftSourceTp,
+                                    targetTp: draftTargetTp,
+                                    supportingLinks: draftSupportingLinks,
+                                    l3Attributes,
+                                    l2Attributes,
+                                    extra,
+                                    hasDependencies: draftSupportingLinks.length > 0
+                                }
+                            });
+                        } else {
+                            edge.data('sourceTp', draftSourceTp);
+                            edge.data('targetTp', draftTargetTp);
+                            edge.data('supportingLinks', draftSupportingLinks);
+                            edge.data('hasDependencies', draftSupportingLinks.length > 0);
+                        }
+
+                        closeModal();
+                        applyAnnotationsToGraph();
+                        emitTopologyUpdate();
+                    })
+                );
+            });
+        }
+
+        // --- RFC 8346 (L3) & RFC 8944 (L2) Modals ---
+        /** Creates a labeled input row inside a modal section. */
+        function addFieldInput(parent, labelText, value, placeholder = '', type = 'text') {
+            const row = document.createElement('div');
+            row.className = 'field-row';
+            const label = document.createElement('label');
+            label.textContent = labelText;
+            const input = document.createElement('input');
+            input.type = type;
+            input.value = value ?? '';
+            if (placeholder) {
+                input.placeholder = placeholder;
+            }
+            row.append(label, input);
+            parent.appendChild(row);
+            return input;
+        }
+
+        function addFieldSelect(parent, labelText, options, currentVal) {
+            const row = document.createElement('div');
+            row.className = 'field-row';
+            const label = document.createElement('label');
+            label.textContent = labelText;
+            const sel = document.createElement('select');
+            options.forEach((optData) => {
+                const opt = document.createElement('option');
+                opt.value = optData.value;
+                opt.textContent = optData.label;
+                if (optData.value === currentVal) {
+                    opt.selected = true;
+                }
+                sel.appendChild(opt);
+            });
+            row.append(label, sel);
+            parent.appendChild(row);
+            return sel;
+        }
+
+        /** Opens the modal to edit `network-types` and L2/L3 network-level topology attributes. */
+        function openNetworkPropsModal() {
+            openModal(`Types & Attributs réseau « ${currentNetworkId} »`, (body, footer) => {
+                const typeSec = document.createElement('div');
+                typeSec.className = 'section';
+                const typeTitle = document.createElement('div');
+                typeTitle.className = 'section-title';
+                typeTitle.textContent = 'network-types (RFC 8345 / 8346 / 8944)';
+
+                const makeCheckboxRow = (labelText, checked) => {
+                    const row = document.createElement('label');
+                    row.style.display = 'flex';
+                    row.style.alignItems = 'center';
+                    row.style.gap = '8px';
+                    row.style.cursor = 'pointer';
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.checked = Boolean(checked);
+                    cb.style.flex = '0 0 auto';
+                    const span = document.createElement('span');
+                    span.textContent = labelText;
+                    row.append(cb, span);
+                    return { row, cb };
+                };
+
+                const l3Type = makeCheckboxRow(
+                    'RFC 8346 — ietf-l3-unicast-topology:l3-unicast-topology',
+                    currentNetworkTypes?.l3UnicastTopology
+                );
+                const l2Type = makeCheckboxRow(
+                    'RFC 8944 — ietf-l2-topology:l2-topology',
+                    currentNetworkTypes?.l2Topology
+                );
+                typeSec.append(typeTitle, l3Type.row, l2Type.row);
+
+                // RFC 8346 l3-topology-attributes
+                const l3Sec = document.createElement('div');
+                l3Sec.className = 'section';
+                const l3Title = document.createElement('div');
+                l3Title.className = 'section-title';
+                l3Title.textContent = 'RFC 8346 — l3-topology-attributes';
+                l3Sec.appendChild(l3Title);
+                const l3NameIn = addFieldInput(
+                    l3Sec,
+                    'name :',
+                    currentL3TopoAttrs?.name ?? '',
+                    'Nom de la topologie L3'
+                );
+                const l3FlagIn = addFieldInput(
+                    l3Sec,
+                    'flag :',
+                    (currentL3TopoAttrs?.flag ?? []).join(', '),
+                    'Drapeaux séparés par des virgules'
+                );
+
+                // RFC 8944 l2-topology-attributes
+                const l2Sec = document.createElement('div');
+                l2Sec.className = 'section';
+                const l2Title = document.createElement('div');
+                l2Title.className = 'section-title';
+                l2Title.textContent = 'RFC 8944 — l2-topology-attributes';
+                l2Sec.appendChild(l2Title);
+                const l2NameIn = addFieldInput(
+                    l2Sec,
+                    'name :',
+                    currentL2TopoAttrs?.name ?? '',
+                    'Nom de la topologie L2'
+                );
+                const l2FlagsIn = addFieldInput(
+                    l2Sec,
+                    'flags :',
+                    (currentL2TopoAttrs?.flags ?? []).join(', '),
+                    'Drapeaux séparés par des virgules'
+                );
+
+                body.append(typeSec, l3Sec, l2Sec);
+
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Enregistrer', '', () => {
+                        currentNetworkTypes = {
+                            extra: currentNetworkTypes?.extra,
+                            l3UnicastTopology: l3Type.cb.checked,
+                            l2Topology: l2Type.cb.checked
+                        };
+                        currentL3TopoAttrs = {
+                            extra: currentL3TopoAttrs?.extra,
+                            name: parseOptionalString(l3NameIn.value),
+                            flag: parseCommaStrings(l3FlagIn.value)
+                        };
+                        currentL2TopoAttrs = {
+                            extra: currentL2TopoAttrs?.extra,
+                            name: parseOptionalString(l2NameIn.value),
+                            flags: parseCommaStrings(l2FlagsIn.value)
+                        };
+                        updateNetworkPropsButtonLabel();
+                        closeModal();
+                        emitTopologyUpdate();
+                    })
+                );
+            });
+        }
+
+        /** Opens the modal to edit RFC 8346 (L3) and RFC 8944 (L2) attributes on a node and its TPs. */
+        function openNodeL2L3Modal(nodeId) {
+            const node = cy.getElementById(nodeId);
+            if (node.length === 0) {
+                return;
+            }
+            const origL3 = node.data('l3Attributes') || {};
+            const origL2 = node.data('l2Attributes') || {};
+            const draftPrefixes = JSON.parse(JSON.stringify(origL3.prefix || []));
+            const draftTps = JSON.parse(JSON.stringify(normalizeNodeTps(nodeId, node.data('tps'))));
+
+            openModal(`Attributs L2 / L3 du nœud « ${nodeId} »`, (body, footer) => {
+                // RFC 8346: l3-node-attributes
+                const l3Sec = document.createElement('div');
+                l3Sec.className = 'section';
+                const l3Title = document.createElement('div');
+                l3Title.className = 'section-title';
+                l3Title.textContent = 'RFC 8346 — l3-node-attributes';
+                l3Sec.appendChild(l3Title);
+
+                const l3NameIn = addFieldInput(l3Sec, 'name :', origL3.name ?? '', 'Nom DNS / hôte');
+                const l3RouterIdIn = addFieldInput(
+                    l3Sec,
+                    'router-id :',
+                    (origL3.routerId ?? []).join(', '),
+                    'ex: 10.0.0.1, 10.0.0.2'
+                );
+                const l3FlagIn = addFieldInput(
+                    l3Sec,
+                    'flag :',
+                    (origL3.flag ?? []).join(', '),
+                    'Drapeaux séparés par des virgules'
+                );
+
+                const pfxTitle = document.createElement('div');
+                pfxTitle.className = 'section-subtitle';
+                pfxTitle.textContent = 'Préfixes IP annoncés (prefix) :';
+                const pfxList = document.createElement('div');
+                pfxList.className = 'item-list';
+
+                const renderPrefixes = () => {
+                    pfxList.innerHTML = '';
+                    if (draftPrefixes.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = 'Aucun préfixe configuré.';
+                        pfxList.appendChild(empty);
+                        return;
+                    }
+                    draftPrefixes.forEach((p, idx) => {
+                        const card = document.createElement('div');
+                        card.className = 'item-card';
+                        const details = [p.prefix];
+                        if (p.metric !== undefined) {
+                            details.push(`metric=${p.metric}`);
+                        }
+                        if (p.flag && p.flag.length > 0) {
+                            details.push(`flag=[${p.flag.join(', ')}]`);
+                        }
+                        const span = document.createElement('span');
+                        span.textContent = details.join(' · ');
+                        const delBtn = makeButton('Supprimer', 'danger small', () => {
+                            draftPrefixes.splice(idx, 1);
+                            renderPrefixes();
+                        });
+                        card.append(span, delBtn);
+                        pfxList.appendChild(card);
+                    });
+                };
+
+                const pfxAddRow = document.createElement('div');
+                pfxAddRow.className = 'field-row';
+                const pfxIn = document.createElement('input');
+                pfxIn.type = 'text';
+                pfxIn.placeholder = 'prefix (ex: 192.168.1.0/24)';
+                const pfxMetricIn = document.createElement('input');
+                pfxMetricIn.type = 'number';
+                pfxMetricIn.placeholder = 'metric';
+                pfxMetricIn.style.maxWidth = '90px';
+                const pfxFlagIn = document.createElement('input');
+                pfxFlagIn.type = 'text';
+                pfxFlagIn.placeholder = 'flag (optionnel)';
+                const pfxErr = document.createElement('div');
+                pfxErr.className = 'inline-error';
+
+                const pfxAddBtn = makeButton('+ Préfixe', 'secondary small', () => {
+                    const pfx = pfxIn.value.trim();
+                    if (!pfx) {
+                        pfxErr.textContent = 'Le préfixe IP est requis.';
+                        pfxErr.classList.add('visible');
+                        return;
+                    }
+                    if (draftPrefixes.some((item) => item.prefix === pfx)) {
+                        pfxErr.textContent = `Le préfixe « ${pfx} » existe déjà.`;
+                        pfxErr.classList.add('visible');
+                        return;
+                    }
+                    pfxErr.classList.remove('visible');
+                    draftPrefixes.push({
+                        prefix: pfx,
+                        metric: parseOptionalNumber(pfxMetricIn.value),
+                        flag: parseCommaStrings(pfxFlagIn.value)
+                    });
+                    pfxIn.value = '';
+                    pfxMetricIn.value = '';
+                    pfxFlagIn.value = '';
+                    renderPrefixes();
+                });
+
+                pfxAddRow.append(pfxIn, pfxMetricIn, pfxFlagIn, pfxAddBtn);
+                l3Sec.append(pfxTitle, pfxList, pfxAddRow, pfxErr);
+                renderPrefixes();
+
+                // RFC 8944: l2-node-attributes
+                const l2Sec = document.createElement('div');
+                l2Sec.className = 'section';
+                const l2Title = document.createElement('div');
+                l2Title.className = 'section-title';
+                l2Title.textContent = 'RFC 8944 — l2-node-attributes';
+                l2Sec.appendChild(l2Title);
+
+                const l2NameIn = addFieldInput(l2Sec, 'name :', origL2.name ?? '', 'Nom du nœud L2');
+                const l2FlagsIn = addFieldInput(
+                    l2Sec,
+                    'flags :',
+                    (origL2.flags ?? []).join(', '),
+                    'Drapeaux séparés par des virgules'
+                );
+                const l2BridgeIn = addFieldInput(
+                    l2Sec,
+                    'bridge-id :',
+                    (origL2.bridgeId ?? []).join(', '),
+                    'Identifiants de pont'
+                );
+                const l2MgmtIpIn = addFieldInput(
+                    l2Sec,
+                    'mgmt-address :',
+                    (origL2.managementAddress ?? []).join(', '),
+                    'Adresses IP de gestion'
+                );
+                const l2MgmtMacIn = addFieldInput(
+                    l2Sec,
+                    'mgmt-mac :',
+                    origL2.managementMac ?? '',
+                    'ex: 00:11:22:33:44:55'
+                );
+                const l2MgmtVlanIn = addFieldInput(
+                    l2Sec,
+                    'mgmt-vlan :',
+                    origL2.managementVlan ?? '',
+                    'ex: 100'
+                );
+
+                // Termination Point L2/L3 attributes
+                const tpSec = document.createElement('div');
+                tpSec.className = 'section';
+                const tpTitle = document.createElement('div');
+                tpTitle.className = 'section-title';
+                tpTitle.textContent = 'Points de terminaison — Attributs L2 / L3';
+                tpSec.appendChild(tpTitle);
+
+                const tpBindings = [];
+                draftTps.forEach((tp) => {
+                    const card = document.createElement('div');
+                    card.className = 'item-card-col';
+                    const hdr = document.createElement('strong');
+                    hdr.textContent = `tp-id : ${tp.id}`;
+                    card.appendChild(hdr);
+
+                    const l3Tp = tp.l3Attributes || {};
+                    const l2Tp = tp.l2Attributes || {};
+
+                    const l3TpSub = document.createElement('div');
+                    l3TpSub.className = 'sublist';
+                    const l3TpLbl = document.createElement('div');
+                    l3TpLbl.className = 'section-subtitle';
+                    l3TpLbl.textContent = 'RFC 8346 (l3-termination-point-attributes)';
+                    l3TpSub.appendChild(l3TpLbl);
+                    const tpIpIn = addFieldInput(
+                        l3TpSub,
+                        'ip-address :',
+                        (l3Tp.ipAddress ?? []).join(', '),
+                        'ex: 10.0.12.1'
+                    );
+                    const tpL3UnnumIn = addFieldInput(
+                        l3TpSub,
+                        'unnumbered-id :',
+                        l3Tp.unnumberedId !== undefined ? String(l3Tp.unnumberedId) : '',
+                        'uint32',
+                        'number'
+                    );
+                    const tpL3IfIn = addFieldInput(
+                        l3TpSub,
+                        'interface-name :',
+                        l3Tp.interfaceName ?? '',
+                        'ex: eth0'
+                    );
+
+                    const l2TpSub = document.createElement('div');
+                    l2TpSub.className = 'sublist';
+                    const l2TpLbl = document.createElement('div');
+                    l2TpLbl.className = 'section-subtitle';
+                    l2TpLbl.textContent = 'RFC 8944 (l2-termination-point-attributes)';
+                    l2TpSub.appendChild(l2TpLbl);
+                    const tpL2IfIn = addFieldInput(
+                        l2TpSub,
+                        'interface-name :',
+                        l2Tp.interfaceName ?? '',
+                        'ex: Gi0/0'
+                    );
+                    const tpMacIn = addFieldInput(
+                        l2TpSub,
+                        'mac-address :',
+                        l2Tp.macAddress ?? '',
+                        'ex: aa:bb:cc:dd:ee:ff'
+                    );
+                    const tpPortIn = addFieldInput(
+                        l2TpSub,
+                        'port-number :',
+                        (l2Tp.portNumber ?? []).join(', '),
+                        'uint32 séparés par des virgules'
+                    );
+                    const tpL2UnnumIn = addFieldInput(
+                        l2TpSub,
+                        'unnumbered-id :',
+                        (l2Tp.unnumberedId ?? []).join(', '),
+                        'uint32 séparés par des virgules'
+                    );
+                    const tpEncapIn = addFieldInput(
+                        l2TpSub,
+                        'encapsulation :',
+                        l2Tp.encapsulationType ?? '',
+                        'ex: ietf-l2-topology:ethernet'
+                    );
+
+                    card.append(l3TpSub, l2TpSub);
+                    tpSec.appendChild(card);
+
+                    tpBindings.push({
+                        tp,
+                        tpIpIn,
+                        tpL3UnnumIn,
+                        tpL3IfIn,
+                        tpL2IfIn,
+                        tpMacIn,
+                        tpPortIn,
+                        tpL2UnnumIn,
+                        tpEncapIn
+                    });
+                });
+
+                body.append(l3Sec, l2Sec, tpSec);
+
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Enregistrer', '', () => {
+                        const nextL3Node = {
+                            extra: origL3.extra,
+                            name: parseOptionalString(l3NameIn.value),
+                            flag: parseCommaStrings(l3FlagIn.value),
+                            routerId: parseCommaStrings(l3RouterIdIn.value),
+                            prefix: draftPrefixes.length > 0 ? draftPrefixes : undefined
+                        };
+                        const nextL2Node = {
+                            extra: origL2.extra,
+                            name: parseOptionalString(l2NameIn.value),
+                            flags: parseCommaStrings(l2FlagsIn.value),
+                            bridgeId: parseCommaStrings(l2BridgeIn.value),
+                            managementAddress: parseCommaStrings(l2MgmtIpIn.value),
+                            managementMac: parseOptionalString(l2MgmtMacIn.value),
+                            managementVlan: parseOptionalString(l2MgmtVlanIn.value)
+                        };
+
+                        tpBindings.forEach((b) => {
+                            b.tp.l3Attributes = {
+                                extra: b.tp.l3Attributes?.extra,
+                                ipAddress: parseCommaStrings(b.tpIpIn.value),
+                                unnumberedId: parseOptionalNumber(b.tpL3UnnumIn.value),
+                                interfaceName: parseOptionalString(b.tpL3IfIn.value)
+                            };
+                            b.tp.l2Attributes = {
+                                extra: b.tp.l2Attributes?.extra,
+                                interfaceName: parseOptionalString(b.tpL2IfIn.value),
+                                macAddress: parseOptionalString(b.tpMacIn.value),
+                                portNumber: parseCommaNumbers(b.tpPortIn.value),
+                                unnumberedId: parseCommaNumbers(b.tpL2UnnumIn.value),
+                                encapsulationType: parseOptionalString(b.tpEncapIn.value)
+                            };
+                        });
+
+                        node.data('l3Attributes', nextL3Node);
+                        node.data('l2Attributes', nextL2Node);
+                        node.data('tps', draftTps);
+                        node.data('label', computeNodeLabel(nodeId, nextL2Node, nextL3Node, draftTps));
+
+                        closeModal();
+                        emitTopologyUpdate();
+                    })
+                );
+            });
+        }
+
+        /** Opens the modal to edit RFC 8346 (L3) and RFC 8944 (L2) attributes on a link. */
+        function openLinkL2L3Modal(edgeId) {
+            const edge = cy.getElementById(edgeId);
+            if (edge.length === 0) {
+                return;
+            }
+            const origL3 = edge.data('l3Attributes') || {};
+            const origL2 = edge.data('l2Attributes') || {};
+
+            openModal(`Attributs L2 / L3 du lien « ${edgeId} »`, (body, footer) => {
+                // RFC 8346: l3-link-attributes
+                const l3Sec = document.createElement('div');
+                l3Sec.className = 'section';
+                const l3Title = document.createElement('div');
+                l3Title.className = 'section-title';
+                l3Title.textContent = 'RFC 8346 — l3-link-attributes';
+                l3Sec.appendChild(l3Title);
+
+                const l3NameIn = addFieldInput(l3Sec, 'name :', origL3.name ?? '', 'Nom du lien L3');
+                const l3M1In = addFieldInput(
+                    l3Sec,
+                    'metric1 :',
+                    origL3.metric1 !== undefined ? String(origL3.metric1) : '',
+                    'uint64',
+                    'number'
+                );
+                const l3M2In = addFieldInput(
+                    l3Sec,
+                    'metric2 :',
+                    origL3.metric2 !== undefined ? String(origL3.metric2) : '',
+                    'uint64',
+                    'number'
+                );
+                const l3FlagIn = addFieldInput(
+                    l3Sec,
+                    'flag :',
+                    (origL3.flag ?? []).join(', '),
+                    'Drapeaux séparés par des virgules'
+                );
+
+                // RFC 8944: l2-link-attributes
+                const l2Sec = document.createElement('div');
+                l2Sec.className = 'section';
+                const l2Title = document.createElement('div');
+                l2Title.className = 'section-title';
+                l2Title.textContent = 'RFC 8944 — l2-link-attributes';
+                l2Sec.appendChild(l2Title);
+
+                const l2NameIn = addFieldInput(l2Sec, 'name :', origL2.name ?? '', 'Nom du lien L2');
+                const l2RateIn = addFieldInput(
+                    l2Sec,
+                    'rate :',
+                    origL2.rate !== undefined ? String(origL2.rate) : '',
+                    'Débit (uint64)',
+                    'number'
+                );
+                const l2DelayIn = addFieldInput(
+                    l2Sec,
+                    'delay :',
+                    origL2.delay !== undefined ? String(origL2.delay) : '',
+                    'Latence en µs (uint32)',
+                    'number'
+                );
+                const l2AutoNegoSel = addFieldSelect(
+                    l2Sec,
+                    'auto-nego :',
+                    [
+                        { value: '', label: 'Non spécifié' },
+                        { value: 'true', label: 'true' },
+                        { value: 'false', label: 'false' }
+                    ],
+                    typeof origL2.autoNego === 'boolean' ? String(origL2.autoNego) : ''
+                );
+                const duplexOptions = [
+                    { value: '', label: 'Non spécifié' },
+                    { value: 'full-duplex', label: 'full-duplex' },
+                    { value: 'half-duplex', label: 'half-duplex' }
+                ];
+                if (
+                    origL2.duplex &&
+                    !duplexOptions.some((opt) => opt.value === origL2.duplex)
+                ) {
+                    duplexOptions.push({ value: origL2.duplex, label: origL2.duplex });
+                }
+                const l2DuplexSel = addFieldSelect(
+                    l2Sec,
+                    'duplex :',
+                    duplexOptions,
+                    origL2.duplex ?? ''
+                );
+                const l2FlagsIn = addFieldInput(
+                    l2Sec,
+                    'flags :',
+                    (origL2.flags ?? []).join(', '),
+                    'Drapeaux séparés par des virgules'
+                );
+
+                body.append(l3Sec, l2Sec);
+
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Enregistrer', '', () => {
+                        const nextL3Link = {
+                            extra: origL3.extra,
+                            name: parseOptionalString(l3NameIn.value),
+                            metric1: parseOptionalNumber(l3M1In.value),
+                            metric2: parseOptionalNumber(l3M2In.value),
+                            flag: parseCommaStrings(l3FlagIn.value)
+                        };
+                        const nextL2Link = {
+                            extra: origL2.extra,
+                            name: parseOptionalString(l2NameIn.value),
+                            rate: parseOptionalNumber(l2RateIn.value),
+                            delay: parseOptionalNumber(l2DelayIn.value),
+                            autoNego:
+                                l2AutoNegoSel.value === 'true'
+                                    ? true
+                                    : l2AutoNegoSel.value === 'false'
+                                      ? false
+                                      : undefined,
+                            duplex: parseOptionalString(l2DuplexSel.value),
+                            flags: parseCommaStrings(l2FlagsIn.value)
+                        };
+
+                        edge.data('l3Attributes', nextL3Link);
+                        edge.data('l2Attributes', nextL2Link);
+                        edge.data('label', computeEdgeLabel(edgeId, nextL2Link, nextL3Link));
+
+                        closeModal();
+                        emitTopologyUpdate();
+                    })
+                );
+            });
+        }
+
+        // --- Toolbar Actions ---
+        networkPropsBtn.addEventListener('click', openNetworkPropsModal);
+        networkSelect.addEventListener('change', (e) => {
+            const idx = Number(e.target.value);
+            vscode.postMessage({ type: 'selectNetwork', networkIndex: idx });
+        });
+
+        document.getElementById('addNetworkBtn').addEventListener('click', () => {
+            openRenameModal('network', `network-${allNetworks.length + 1}`);
+        });
+
+        networkIdInput.addEventListener('change', (e) => {
+            const oldNetworkId = currentNetworkId;
+            currentNetworkId = e.target.value.trim() || 'network-1';
+            e.target.value = currentNetworkId;
+            let movedNetAnn = false;
+            if (oldNetworkId !== currentNetworkId && annotationsFile?.networks?.[oldNetworkId]) {
+                annotationsFile.networks[currentNetworkId] = annotationsFile.networks[oldNetworkId];
+                delete annotationsFile.networks[oldNetworkId];
+                movedNetAnn = true;
+            }
+            emitTopologyUpdate(movedNetAnn);
+        });
+
+        document.getElementById('addNodeBtn').addEventListener('click', () => {
+            let idx = cy.nodes().length + 1;
+            let nodeId = `node-${idx}`;
+            while (cy.getElementById(nodeId).length > 0) {
+                idx++;
+                nodeId = `node-${idx}`;
+            }
+
+            const defaultTps = [{ id: `${nodeId}-tp1`, supportingTps: [] }];
+            cy.add({
+                group: 'nodes',
+                data: {
+                    id: nodeId,
+                    label: nodeId,
+                    tps: defaultTps,
+                    supportingNodes: [],
+                    hasDependencies: false
+                }
+            });
+            runLayout();
+            emitTopologyUpdate();
+        });
+
+        document.getElementById('linkSelectedBtn').addEventListener('click', () => {
+            const selectedNodes = cy.nodes(':selected');
+            if (selectedNodes.length !== 2) {
+                vscode.postMessage({
+                    type: 'notifyError',
+                    message: 'Sélectionnez exactement 2 nœuds pour créer un lien RFC 8345.'
+                });
+                return;
+            }
+
+            const srcNode = selectedNodes[0];
+            const dstNode = selectedNodes[1];
+            const src = srcNode.id();
+            const dst = dstNode.id();
+            const srcTps = normalizeNodeTps(src, srcNode.data('tps'));
+            const dstTps = normalizeNodeTps(dst, dstNode.data('tps'));
+
+            let idx = cy.edges().length + 1;
+            let linkId = `link-${src}-to-${dst}-${idx}`;
+            while (cy.getElementById(linkId).length > 0) {
+                idx++;
+                linkId = `link-${src}-to-${dst}-${idx}`;
+            }
+
+            cy.add({
+                group: 'edges',
+                data: {
+                    id: linkId,
+                    source: src,
+                    target: dst,
+                    sourceTp: srcTps[0]?.id ?? `${src}-tp1`,
+                    targetTp: dstTps[0]?.id ?? `${dst}-tp1`,
+                    supportingLinks: [],
+                    hasDependencies: false,
+                    label: linkId
+                }
+            });
+            emitTopologyUpdate();
+        });
+
+        document.getElementById('deleteSelectedBtn').addEventListener('click', () => {
+            const selected = cy.elements(':selected');
+            if (selected.length > 0) {
+                selected.remove();
+                pruneNetworkAnnotations();
+                emitTopologyUpdate(true);
+            }
+        });
+
+        document.getElementById('layoutBtn').addEventListener('click', runLayout);
+
+        // --- Extension Host Message Listener ---
+        // Receives topology or sidecar annotation updates whenever the backing files change
+        window.addEventListener('message', (event) => {
+            const msg = event.data;
+            if (msg.type === 'loadAnnotations') {
+                // Refresh colors/shapes in place without disrupting node positions
+                annotationsFile = msg.payload || { version: 1, networks: {} };
+                applyAnnotationsToGraph();
+                return;
+            }
+            if (msg.type === 'loadTopology') {
+                const payload = msg.payload;
+                if (payload.parseError) {
+                    // Keep the last valid graph visible while showing the YAML syntax error banner
+                    errorBanner.textContent = `YAML invalide : ${payload.parseError}`;
+                    errorBanner.classList.add('visible');
+                    return;
+                }
+
+                errorBanner.classList.remove('visible');
+                errorBanner.textContent = '';
+
+                const isSwitchingNetwork =
+                    typeof payload.networkIndex === 'number' &&
+                    payload.networkIndex !== currentNetworkIndex;
+
+                currentNetworkIndex = payload.networkIndex ?? 0;
+                currentNetworkId = payload.networkId || 'network-1';
+                currentNetworkTypes = payload.networkTypes || {};
+                currentL3TopoAttrs = payload.l3TopologyAttributes;
+                currentL2TopoAttrs = payload.l2TopologyAttributes;
+                allNetworks = Array.isArray(payload.allNetworks)
+                    ? payload.allNetworks
+                    : [{ networkId: currentNetworkId, nodes: [], links: [] }];
+                if (payload.annotations) {
+                    annotationsFile = payload.annotations;
+                }
+
+                networkIdInput.value = currentNetworkId;
+                renderNetworkSelect();
+                updateNetworkPropsButtonLabel();
+
+                // Preserve existing node coordinates across external YAML text edits on the same network
+                const savedPositions = {};
+                if (!isSwitchingNetwork) {
+                    cy.nodes().forEach((n) => {
+                        savedPositions[n.id()] = { ...n.position() };
+                    });
+                }
+                const hadAllPositions =
+                    !isSwitchingNetwork &&
+                    cy.nodes().length > 0 &&
+                    payload.nodes.every((n) => Boolean(savedPositions[n.id]));
+
+                const elements = [];
+                for (const n of payload.nodes) {
+                    const tps = normalizeNodeTps(n.id, n.tps);
+                    const supportingNodes = Array.isArray(n.supportingNodes) ? n.supportingNodes : [];
+                    const nodeEl = {
+                        group: 'nodes',
+                        data: {
+                            id: n.id,
+                            label: computeNodeLabel(n.id, n.l2Attributes, n.l3Attributes, tps),
+                            tps,
+                            supportingNodes,
+                            l3Attributes: n.l3Attributes,
+                            l2Attributes: n.l2Attributes,
+                            extra: n.extra,
+                            hasDependencies: computeNodeHasDeps(tps, supportingNodes)
+                        }
+                    };
+                    if (savedPositions[n.id]) {
+                        nodeEl.position = savedPositions[n.id];
+                    }
+                    elements.push(nodeEl);
+                }
+                for (const l of payload.links) {
+                    const supportingLinks = Array.isArray(l.supportingLinks) ? l.supportingLinks : [];
+                    elements.push({
+                        group: 'edges',
+                        data: {
+                            id: l.id,
+                            source: l.source,
+                            target: l.target,
+                            sourceTp: l.sourceTp ?? '',
+                            targetTp: l.targetTp ?? '',
+                            supportingLinks,
+                            l3Attributes: l.l3Attributes,
+                            l2Attributes: l.l2Attributes,
+                            extra: l.extra,
+                            hasDependencies: supportingLinks.length > 0,
+                            label: computeEdgeLabel(l.id, l.l2Attributes, l.l3Attributes)
+                        }
+                    });
+                }
+
+                cy.elements().remove();
+                cy.add(elements);
+                applyAnnotationsToGraph();
+                if (!hadAllPositions && payload.nodes.length > 0) {
+                    runLayout();
+                }
+            }
+        });
+
+        // Notify the extension host that the webview script is ready to receive initial state
+        vscode.postMessage({ type: 'ready' });
+    </script>
+</body>
+</html>
