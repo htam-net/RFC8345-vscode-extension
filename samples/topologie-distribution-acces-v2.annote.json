@@ -3,13 +3,110 @@
   "networks": {
     "l2-campus-network": {
       "nodes": {
-        "ep-v10-sw4-p04": {
-          "color": "#6a1b9a",
-          "shape": "diamond"
+        "dist-sw-01": {
+          "position": {
+            "x": 156.14949404766213,
+            "y": 534.304444804887
+          }
         },
-        "ep-v10-sw4-p01": {
-          "color": "#6a1b9a",
-          "shape": "diamond"
+        "dist-sw-02": {
+          "position": {
+            "x": 527.1838106280945,
+            "y": 549.3386901259296
+          }
+        },
+        "ep-v20-sw1-p26": {
+          "shape": "ellipse",
+          "icon": "computer",
+          "labelPosition": "bottom",
+          "position": {
+            "x": -204.37997118172302,
+            "y": 999.7529408337696
+          }
+        },
+        "acc-sw-01": {
+          "position": {
+            "x": -103.10280425006044,
+            "y": 889.798440167171
+          }
+        },
+        "ep-v10-sw2-p01": {
+          "shape": "ellipse",
+          "icon": "computer",
+          "labelPosition": "bottom",
+          "position": {
+            "x": -88.47306189600101,
+            "y": 1129.6065845586438
+          }
+        },
+        "ep-v10-sw2-p04": {
+          "shape": "ellipse",
+          "icon": "computer",
+          "labelPosition": "bottom",
+          "position": {
+            "x": 49.90334885323193,
+            "y": 1218.8243951260786
+          }
+        },
+        "ep-v20-sw2-p25": {
+          "shape": "ellipse",
+          "icon": "computer",
+          "labelPosition": "bottom",
+          "position": {
+            "x": 167.6066985501161,
+            "y": 1133.106115425534
+          }
+        },
+        "acc-sw-02": {
+          "position": {
+            "x": 77.23249455571187,
+            "y": 893.5163060219149
+          }
+        },
+        "ep-v10-sw3-p02": {
+          "shape": "ellipse",
+          "icon": "computer",
+          "labelPosition": "bottom",
+          "position": {
+            "x": 343.32476144625946,
+            "y": 1127.751413209165
+          }
+        },
+        "ep-v20-sw3-p23": {
+          "position": {
+            "x": 554.328064244197,
+            "y": 1098.0872661694061
+          }
+        },
+        "acc-sw-03": {
+          "position": {
+            "x": 439.69347351297597,
+            "y": 880.6676910022077
+          }
+        },
+        "ep-v10-sw4-p02": {
+          "shape": "ellipse",
+          "icon": "computer",
+          "labelPosition": "bottom",
+          "position": {
+            "x": 713.1826923365414,
+            "y": 1104.2835260856123
+          }
+        },
+        "ep-v20-sw4-p23": {
+          "shape": "ellipse",
+          "icon": "computer",
+          "labelPosition": "bottom",
+          "position": {
+            "x": 872.3358163617768,
+            "y": 1089.6727840717385
+          }
+        },
+        "acc-sw-04": {
+          "position": {
+            "x": 731.1136608185572,
+            "y": 893.714225883205
+          }
         }
       }
     }

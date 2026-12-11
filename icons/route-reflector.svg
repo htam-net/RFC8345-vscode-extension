@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 48 48"
+>
+  <circle
+    cx="24"
+    cy="25"
+    r="10"
+    fill="#9a66b3"
+    stroke="#59376f"
+    stroke-width="2.5"
+  />
+  <circle
+    cx="8"
+    cy="10"
+    r="4"
+    fill="#d8c0e4"
+    stroke="#59376f"
+    stroke-width="2"
+  />
+  <circle
+    cx="40"
+    cy="10"
+    r="4"
+    fill="#d8c0e4"
+    stroke="#59376f"
+    stroke-width="2"
+  />
+  <circle
+    cx="8"
+    cy="40"
+    r="4"
+    fill="#d8c0e4"
+    stroke="#59376f"
+    stroke-width="2"
+  />
+  <circle
+    cx="40"
+    cy="40"
+    r="4"
+    fill="#d8c0e4"
+    stroke="#59376f"
+    stroke-width="2"
+  />
+  <path
+    d="m11 13 7 7m19-7-7 7M11 37l7-7m19 7-7-7"
+    stroke="#59376f"
+    stroke-width="2.5"
+  />
+  <text
+    x="24"
+    y="28"
+    text-anchor="middle"
+    font-family="sans-serif"
+    font-size="8"
+    font-weight="700"
+    fill="#fff"
+  >
+    RR
+  </text>
+</svg>

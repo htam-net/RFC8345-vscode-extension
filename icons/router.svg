@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg >
+<svg xmlns="http://www.w3.org/2000/svg"
+    style="background: #ffffff; background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color-scheme: light dark;"
+    xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="98px" height="101px" viewBox="-0.5 -0.5 98 101">
+    <defs />
+    <style type="text/css">
+        .st0 { fill: ${fillColor}; }
+        .st1 { fill: none ; 
+            stroke: light-dark(rgb(0, 0, 0), rgb(255, 255, 255)); 
+            stroke-width: 2;
+            stroke-miterlimit: 10;            
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: stroke}
+    </style>
+
+    <rect x="3" y="5" width="90" height="90" class="st1" stroke-dasharray="8 8" />
+    <path d="M 47.86 80.53 L 47.86 19.47" class="st1"  />
+    <path d="M 40.86 68.76 L 47.86 82.76 L 54.86 68.76" class="st1" />
+    <path d="M 54.86 31.24 L 47.86 17.24 L 40.86 31.24" class="st1" />
+    <path d="M 18.97 49.86 L 77.03 49.86" class="st1" />
+    <path d="M 30.74 42.86 L 16.74 49.86 L 30.74 56.86" class="st1" />
+    <path d="M 65.26 56.86 L 79.26 49.86 L 65.26 42.86" class="st1" />
+
+    
+</svg>

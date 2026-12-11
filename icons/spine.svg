@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 48 48"
+>
+  <rect
+    x="10"
+    y="26"
+    width="28"
+    height="17"
+    rx="4"
+    fill="#257f95"
+    stroke="#124956"
+    stroke-width="2.5"
+  />
+  <path
+    d="M16 34h7l-2-2m2 2-2 2m10-2h3"
+    fill="none"
+    stroke="#fff"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M14 26V9m10 17V5m10 21V9"
+    stroke="#124956"
+    stroke-width="2.5"
+  />
+  <circle
+    cx="14"
+    cy="8"
+    r="3"
+    fill="#d6f1f3"
+    stroke="#124956"
+    stroke-width="1.8"
+  />
+  <circle
+    cx="24"
+    cy="5"
+    r="3"
+    fill="#d6f1f3"
+    stroke="#124956"
+    stroke-width="1.8"
+  />
+  <circle
+    cx="34"
+    cy="8"
+    r="3"
+    fill="#d6f1f3"
+    stroke="#124956"
+    stroke-width="1.8"
+  />
+</svg>

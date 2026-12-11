@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 48 48"
+>
+  <path
+    d="M7 10h14v8H7zm18 0h16v8H25zM4 20h17v8H4zm21 0h19v8H25zM7 30h14v8H7zm18 0h16v8H25z"
+    fill="#d87938"
+    stroke="#88401e"
+    stroke-width="2"
+  />
+  <path
+    d="M23 7v34"
+    stroke="#fff3dc"
+    stroke-width="3"
+    stroke-dasharray="3 3"
+  />
+</svg>

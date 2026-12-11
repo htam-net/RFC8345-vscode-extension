@@ -1,5 +1,11 @@
 import * as vscode from 'vscode';
 import * as yaml from 'js-yaml';
+import {
+    NODE_ICONS,
+    NODE_LABEL_POSITIONS,
+    type NodeIconId,
+    type NodeLabelPosition
+} from './nodeIcons';
 
 // ============================================================================
 // Raw YANG-to-YAML models (RFC 8345 base topology)
@@ -215,6 +221,9 @@ export interface NetworkSummaryDto {
 export interface NodeAnnotation {
     color?: string;
     shape?: string;
+    icon?: NodeIconId;
+    labelPosition?: NodeLabelPosition;
+    position?: { x: number; y: number };
 }
 
 /** Visual overrides for a single link stored outside the RFC YAML file. */
@@ -253,6 +262,14 @@ export interface TopologyPayload {
 // YANG module prefixes used for RFC 8346 (L3) and RFC 8944 (L2) augmentations
 const L3_PREFIX = 'ietf-l3-unicast-topology';
 const L2_PREFIX = 'ietf-l2-topology';
+
+function isNodeIconId(value: string): value is NodeIconId {
+    return Object.prototype.hasOwnProperty.call(NODE_ICONS, value);
+}
+
+function isNodeLabelPosition(value: string): value is NodeLabelPosition {
+    return NODE_LABEL_POSITIONS.some((position) => position === value);
+}
 
 /** Safely narrows an unknown value to a plain key-value object (excluding arrays). */
 function asRecord(val: unknown): Record<string, unknown> | undefined {
@@ -565,6 +582,47 @@ export class Rfc8345EditorProvider implements vscode.CustomTextEditorProvider {
                     break;
                 }
 
+                case 'highlightYamlObject': {
+                    const objectType =
+                        message.objectType === 'node' || message.objectType === 'link'
+                            ? message.objectType
+                            : undefined;
+                    const objectId = typeof message.objectId === 'string' ? message.objectId : '';
+                    const networkIndex = Number(message.networkIndex);
+                    const networkId = typeof message.networkId === 'string' ? message.networkId : '';
+                    if (
+                        !objectType ||
+                        !objectId ||
+                        !networkId ||
+                        !Number.isInteger(networkIndex) ||
+                        networkIndex < 0
+                    ) {
+                        return;
+                    }
+
+                    const range = this.findYamlObjectRange(
+                        document,
+                        objectType,
+                        objectId,
+                        networkId,
+                        networkIndex
+                    );
+                    if (!range) {
+                        vscode.window.showWarningMessage(
+                            `Impossible de trouver « ${objectId} » dans le fichier YAML.`
+                        );
+                        return;
+                    }
+
+                    const editor = await vscode.window.showTextDocument(document, {
+                        preserveFocus: false,
+                        preview: false
+                    });
+                    editor.selection = new vscode.Selection(range.start, range.end);
+                    editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+                    break;
+                }
+
                 case 'notifyError':
                     vscode.window.showErrorMessage(message.message);
                     break;
@@ -602,6 +660,90 @@ export class Rfc8345EditorProvider implements vscode.CustomTextEditorProvider {
             annoteDeleteSub.dispose();
             annoteWatcher.dispose();
         });
+    }
+
+    private findYamlObjectRange(
+        document: vscode.TextDocument,
+        objectType: 'node' | 'link',
+        objectId: string,
+        networkId: string,
+        networkIndex: number
+    ): vscode.Range | undefined {
+        const lines = Array.from({ length: document.lineCount }, (_, index) =>
+            document.lineAt(index).text
+        );
+        const sequenceIndent = (line: string): number | undefined =>
+            /^\s*-(?:\s+|$)/.test(line) ? line.length - line.trimStart().length : undefined;
+        const itemStart = (lineIndex: number): number => {
+            if (sequenceIndent(lines[lineIndex]) !== undefined) {
+                return lineIndex;
+            }
+            const propertyIndent = lines[lineIndex].length - lines[lineIndex].trimStart().length;
+            for (let index = lineIndex - 1; index >= 0; index--) {
+                const indent = sequenceIndent(lines[index]);
+                if (indent !== undefined && indent < propertyIndent) {
+                    return index;
+                }
+            }
+            return lineIndex;
+        };
+        const itemEnd = (start: number): number => {
+            const startIndent = sequenceIndent(lines[start]) ?? 0;
+            for (let index = start + 1; index < lines.length; index++) {
+                const indent = sequenceIndent(lines[index]);
+                if (indent !== undefined && indent <= startIndent) {
+                    return index;
+                }
+            }
+            return lines.length;
+        };
+        const keyValue = (line: string, key: string): unknown => {
+            const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const match = line.match(
+                new RegExp(`^\\s*(?:-\\s*)?["']?${escapedKey}["']?\\s*:\\s*(.*)$`)
+            );
+            if (!match) {
+                return undefined;
+            }
+            try {
+                return yaml.load(match[1]);
+            } catch {
+                return undefined;
+            }
+        };
+
+        const networkIdLines = lines
+            .map((line, index) => ({ index, value: keyValue(line, 'network-id') }))
+            .filter(({ value }) => value !== undefined);
+        const network = networkIdLines[networkIndex];
+        if (!network || String(network.value) !== networkId) {
+            return undefined;
+        }
+        const networkLine = network.index;
+        const networkStart = itemStart(networkLine);
+        const networkEnd = itemEnd(networkStart);
+        const idKey = objectType === 'node' ? 'node-id' : 'link-id';
+        let objectLine: number | undefined;
+
+        for (let index = networkStart; index < networkEnd; index++) {
+            if (String(keyValue(lines[index], idKey) ?? '') === objectId) {
+                objectLine = index;
+                break;
+            }
+        }
+        if (objectLine === undefined) {
+            return undefined;
+        }
+
+        const objectStart = itemStart(objectLine);
+        const objectEnd = itemEnd(objectStart);
+        const start = new vscode.Position(objectStart, 0);
+        const endLine = Math.min(objectEnd, document.lineCount - 1);
+        const end = new vscode.Position(
+            endLine,
+            endLine === objectEnd ? 0 : document.lineAt(endLine).text.length
+        );
+        return new vscode.Range(start, end);
     }
 
     /**
@@ -1211,7 +1353,37 @@ export class Rfc8345EditorProvider implements vscode.CustomTextEditorProvider {
                     if (typeof nObj.shape === 'string' && nObj.shape.trim()) {
                         entry.shape = nObj.shape.trim();
                     }
-                    if (entry.color || entry.shape) {
+                    if (typeof nObj.icon === 'string' && isNodeIconId(nObj.icon)) {
+                        entry.icon = nObj.icon;
+                    }
+                    if (
+                        typeof nObj.labelPosition === 'string' &&
+                        isNodeLabelPosition(nObj.labelPosition)
+                    ) {
+                        entry.labelPosition = nObj.labelPosition;
+                    }
+                    if (
+                        nObj.position &&
+                        typeof nObj.position === 'object' &&
+                        !Array.isArray(nObj.position)
+                    ) {
+                        const position = nObj.position as Record<string, unknown>;
+                        if (
+                            typeof position.x === 'number' &&
+                            Number.isFinite(position.x) &&
+                            typeof position.y === 'number' &&
+                            Number.isFinite(position.y)
+                        ) {
+                            entry.position = { x: position.x, y: position.y };
+                        }
+                    }
+                    if (
+                        entry.color ||
+                        entry.shape ||
+                        entry.icon ||
+                        entry.labelPosition ||
+                        entry.position
+                    ) {
                         nodesOut[nodeId] = entry;
                     }
                 }
@@ -1313,6 +1485,21 @@ export class Rfc8345EditorProvider implements vscode.CustomTextEditorProvider {
     private getHtmlForWebview(_webview: vscode.Webview): string {
         const htmlUri = vscode.Uri.joinPath(this.context.extensionUri, 'webview', 'index.html');
         const fs = require('fs') as typeof import('fs');
-        return fs.readFileSync(htmlUri.fsPath, 'utf8');
+        const nodeIcons = Object.fromEntries(
+            Object.entries(NODE_ICONS).map(([id, icon]) => {
+                const iconUri = vscode.Uri.joinPath(this.context.extensionUri, 'icons', icon.file);
+                const svg = fs.readFileSync(iconUri.fsPath, 'utf8');
+                return [
+                    id,
+                    {
+                        label: icon.label,
+                        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+                    }
+                ];
+            })
+        );
+        return fs
+            .readFileSync(htmlUri.fsPath, 'utf8')
+            .replace('__NODE_ICONS__', JSON.stringify(nodeIcons));
     }
 }

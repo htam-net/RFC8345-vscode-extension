@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "networks": {
+    "l3-topo-example": {
+      "nodes": {
+        "D1": {
+          "icon": "router",
+          "labelPosition": "left",
+          "position": {
+            "x": -103.87033729766617,
+            "y": -22.729837607098844
+          }
+        },
+        "D2": {
+          "icon": "pe-router",
+          "labelPosition": "right",
+          "position": {
+            "x": 284.9687288199784,
+            "y": -24.110800369794443
+          }
+        },
+        "D3": {
+          "position": {
+            "x": 125.07133804864054,
+            "y": 244.66908074722932
+          }
+        }
+      }
+    }
+  }
+}

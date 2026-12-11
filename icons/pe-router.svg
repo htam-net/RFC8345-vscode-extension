@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg >
+<svg xmlns="http://www.w3.org/2000/svg"
+    style="background: #ffffff; background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color-scheme: light dark;"
+    xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="112px" height="111px" viewBox="-0.5 -0.5 112 111">
+    <defs />
+    <style type="text/css">
+        .st0 { fill: ${fillColor}; }
+        .st1 { fill: none ; 
+            stroke: light-dark(rgb(0, 0, 0), rgb(255, 255, 255)); 
+            stroke-width: 2;
+            stroke-miterlimit: 10;            
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: stroke}
+    </style>
+    <rect fill="#ffffff" width="100%" height="100%" x="0" y="0"
+        style="fill: light-dark(#ffffff, var(--ge-dark-color, #121212));" />
+    <g>
+        <g data-cell-id="0">
+            <g data-cell-id="1">
+                <g data-cell-id="NpF0nSogaXP353H8rITL-1">
+                    <g>
+                        <rect x="10" y="12" width="90" height="88" fill="none" stroke="#000000" stroke-dasharray="8 8"
+                            pointer-events="all" style="stroke: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));" />
+                    </g>
+                </g>
+                <g data-cell-id="NpF0nSogaXP353H8rITL-2">
+                    <g>
+                        <path d="M 55 90.53 L 55 19.47" class="st1"/>
+                        <path d="M 48 78.76 L 55 92.76 L 62 78.76" class="st1"/>
+                        <path d="M 62 31.24 L 55 17.24 L 48 31.24" class="st1"/>
+                    </g>
+                </g>
+                <g data-cell-id="NpF0nSogaXP353H8rITL-4">
+                    <g>
+                        <path d="M 18.97 54.93 L 91.03 54.93" class="st1"/>
+                        <path d="M 30.74 47.93 L 16.74 54.93 L 30.74 61.93" class="st1"/>
+                        <path d="M 79.26 61.93 L 93.26 54.93 L 79.26 47.93" class="st1"/>
+                    </g>
+                </g>
+                <g data-cell-id="NpF0nSogaXP353H8rITL-5">
+                    <g>
+                        <ellipse cx="81" cy="30" rx="15" ry="15" fill="#fff2cc" stroke="#d79b00" pointer-events="all"
+                            style="fill: rgb(255, 242, 204); stroke: rgb(215, 155, 0);" />
+                    </g>
+                    <g>
+                        <g>
+                            <switch>
+                                <foreignObject style="overflow: visible; text-align: left;" pointer-events="none"
+                                    width="100%" height="100%"
+                                    requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                                    <div xmlns="http://www.w3.org/1999/xhtml"
+                                        style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 28px; height: 1px; padding-top: 30px; margin-left: 67px;">
+                                        <div
+                                            style="box-sizing: border-box; font-size: 0; text-align: center; color: #D79B00; ">
+                                            <div
+                                                style="display: inline-block; font-size: 12px; font-family: Helvetica; color: light-dark(#D79B00, #d79b00); line-height: 1.2; pointer-events: all; white-space: normal; word-wrap: normal; ">
+                                                PE</div>
+                                        </div>
+                                    </div>
+                                </foreignObject><text x="81" y="34" fill="light-dark(#D79B00,#d79b00)"
+                                    font-family="Helvetica" font-size="12px" text-anchor="middle">PE</text>
+                            </switch>
+                        </g>
+                    </g>
+                </g>
+            </g>
+        </g>
+    </g>
+</svg>

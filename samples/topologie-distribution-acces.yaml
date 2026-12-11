@@ -1,139 +1,106 @@
 ietf-network:networks:
   network:
-    # =========================================================================
-    # 1. COUCHE 2 (L2) - Conforme aux RFC 8345 et RFC 8944
-    # Modélise l'infrastructure de commutation (2 Distribution + 4 Accès)
-    # =========================================================================
     - network-id: l2-campus-network
-      network-types:
-        ietf-l2-topology:l2-topology: {}
-      ietf-l2-topology:l2-topology-attributes:
-        name: "Topologie L2 Distribution et Acces"
       node:
-        # --- Equipements de Distribution (Routeurs-Switchs) ---
         - node-id: dist-sw-01
-          ietf-l2-topology:l2-node-attributes:
-            name: "dist-sw-01"
-            management-address:
-              - "10.99.0.1"
-            management-vid: 99
           ietf-network-topology:termination-point:
             - tp-id: Eth1/1
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-01"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-01
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/2
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-02"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-02
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/3
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-03"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-03
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/4
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-04"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-04
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/49
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Peer-link vers dist-sw-02"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-
+                description: Peer-link vers dist-sw-02
+                encapsulation-type: ietf-l2-topology:dot1q
+          ietf-l2-topology:l2-node-attributes:
+            management-vid: 99
+            name: dist-sw-01
+            management-address:
+              - 10.99.0.1
         - node-id: dist-sw-02
-          ietf-l2-topology:l2-node-attributes:
-            name: "dist-sw-02"
-            management-address:
-              - "10.99.0.2"
-            management-vid: 99
           ietf-network-topology:termination-point:
             - tp-id: Eth1/1
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-01"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-01
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/2
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-02"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-02
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/3
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-03"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-03
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/4
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Lien vers acc-sw-04"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Lien vers acc-sw-04
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Eth1/49
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Peer-link vers dist-sw-01"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-
-        # --- Switchs d'Accès (4 switchs) ---
+                description: Peer-link vers dist-sw-01
+                encapsulation-type: ietf-l2-topology:dot1q
+          ietf-l2-topology:l2-node-attributes:
+            management-vid: 99
+            name: dist-sw-02
+            management-address:
+              - 10.99.0.2
         - node-id: acc-sw-01
-          ietf-l2-topology:l2-node-attributes:
-            name: "acc-sw-01"
-            management-address:
-              - "10.99.0.11"
-            management-vid: 99
           ietf-network-topology:termination-point:
             - tp-id: Gi1/0/49
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-01"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Uplink vers dist-sw-01
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Gi1/0/50
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-02"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-
-        - node-id: acc-sw-02
+                description: Uplink vers dist-sw-02
+                encapsulation-type: ietf-l2-topology:dot1q
           ietf-l2-topology:l2-node-attributes:
-            name: "acc-sw-02"
-            management-address:
-              - "10.99.0.12"
             management-vid: 99
-          ietf-network-topology:termination-point:
-            - tp-id: Gi1/0/49
-              ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-01"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-            - tp-id: Gi1/0/50
-              ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-02"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-
-        - node-id: acc-sw-03
-          ietf-l2-topology:l2-node-attributes:
-            name: "acc-sw-03"
+            name: acc-sw-01
             management-address:
-              - "10.99.0.13"
-            management-vid: 99
-          ietf-network-topology:termination-point:
-            - tp-id: Gi1/0/49
-              ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-01"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-            - tp-id: Gi1/0/50
-              ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-02"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-
+              - 10.99.0.11
         - node-id: acc-sw-04
-          ietf-l2-topology:l2-node-attributes:
-            name: "acc-sw-04"
-            management-address:
-              - "10.99.0.14"
-            management-vid: 99
           ietf-network-topology:termination-point:
             - tp-id: Gi1/0/49
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-01"
-                encapsulation-type: "ietf-l2-topology:dot1q"
+                description: Uplink vers dist-sw-01
+                encapsulation-type: ietf-l2-topology:dot1q
             - tp-id: Gi1/0/50
               ietf-l2-topology:l2-termination-point-attributes:
-                description: "Uplink vers dist-sw-02"
-                encapsulation-type: "ietf-l2-topology:dot1q"
-
-      # --- Liens L2 (Interconnexion Distribution + Uplinks Accès) ---
+                description: Uplink vers dist-sw-02
+                encapsulation-type: ietf-l2-topology:dot1q
+          ietf-l2-topology:l2-node-attributes:
+            management-vid: 99
+            name: acc-sw-04
+            management-address:
+              - 10.99.0.14
       ietf-network-topology:link:
+        - link-id: link-acc4-dist2
+          source:
+            source-node: acc-sw-04
+            source-tp: Gi1/0/50
+          destination:
+            dest-node: dist-sw-02
+            dest-tp: Eth1/4
+        - link-id: link-acc4-dist1
+          source:
+            source-node: acc-sw-04
+            source-tp: Gi1/0/49
+          destination:
+            dest-node: dist-sw-01
+            dest-tp: Eth1/4
         - link-id: link-dist1-dist2
           source:
             source-node: dist-sw-01
@@ -142,9 +109,7 @@ ietf-network:networks:
             dest-node: dist-sw-02
             dest-tp: Eth1/49
           ietf-l2-topology:l2-link-attributes:
-            name: "Peer-link Distribution"
-
-        # Liens de acc-sw-01
+            name: Peer-link Distribution
         - link-id: link-acc1-dist1
           source:
             source-node: acc-sw-01
@@ -159,80 +124,30 @@ ietf-network:networks:
           destination:
             dest-node: dist-sw-02
             dest-tp: Eth1/1
-
-        # Liens de acc-sw-02
-        - link-id: link-acc2-dist1
-          source:
-            source-node: acc-sw-02
-            source-tp: Gi1/0/49
-          destination:
-            dest-node: dist-sw-01
-            dest-tp: Eth1/2
-        - link-id: link-acc2-dist2
-          source:
-            source-node: acc-sw-02
-            source-tp: Gi1/0/50
-          destination:
-            dest-node: dist-sw-02
-            dest-tp: Eth1/2
-
-        # Liens de acc-sw-03
-        - link-id: link-acc3-dist1
-          source:
-            source-node: acc-sw-03
-            source-tp: Gi1/0/49
-          destination:
-            dest-node: dist-sw-01
-            dest-tp: Eth1/3
-        - link-id: link-acc3-dist2
-          source:
-            source-node: acc-sw-03
-            source-tp: Gi1/0/50
-          destination:
-            dest-node: dist-sw-02
-            dest-tp: Eth1/3
-
-        # Liens de acc-sw-04
-        - link-id: link-acc4-dist1
-          source:
-            source-node: acc-sw-04
-            source-tp: Gi1/0/49
-          destination:
-            dest-node: dist-sw-01
-            dest-tp: Eth1/4
-        - link-id: link-acc4-dist2
-          source:
-            source-node: acc-sw-04
-            source-tp: Gi1/0/50
-          destination:
-            dest-node: dist-sw-02
-            dest-tp: Eth1/4
-
-    # =========================================================================
-    # 2. COUCHE 3 (L3) - Conforme aux RFC 8345 et RFC 8346
-    # Modélise le routage et les passerelles (Gateways) sur les 2 routeurs-switchs
-    # =========================================================================
+      network-types:
+        ietf-l2-topology:l2-topology: {}
+      ietf-l2-topology:l2-topology-attributes:
+        name: Topologie L2 Distribution et Acces
     - network-id: l3-gateway-network
       network-types:
         ietf-l3-unicast-topology:l3-unicast-topology: {}
       supporting-network:
         - network-ref: l2-campus-network
       ietf-l3-unicast-topology:l3-topology-attributes:
-        name: "Topologie L3 Gateways Distribution"
+        name: Topologie L3 Gateways Distribution
       node:
-        # --- Passerelle 1 (Routeur logique sur dist-sw-01) ---
         - node-id: rtr-dist-01
           supporting-node:
             - network-ref: l2-campus-network
               node-ref: dist-sw-01
           ietf-l3-unicast-topology:l3-node-attributes:
-            name: "rtr-dist-01"
+            name: rtr-dist-01
             router-id:
-              - "10.255.0.1"
+              - 10.255.0.1
             prefix:
-              - prefix: "10.10.0.0/24"
+              - prefix: 10.10.0.0/24
                 metric: 10
-              - prefix: "10.20.0.0/24"
+              - prefix: 10.20.0.0/24
                 metric: 10
           ietf-network-topology:termination-point:
             - tp-id: Vlan4000
@@ -242,29 +157,27 @@ ietf-network:networks:
                   tp-ref: Eth1/49
               ietf-l3-unicast-topology:l3-termination-point-attributes:
                 ip-address:
-                  - "10.255.255.1"
+                  - 10.255.255.1
             - tp-id: Vlan10-GW
               ietf-l3-unicast-topology:l3-termination-point-attributes:
                 ip-address:
-                  - "10.10.0.2"
+                  - 10.10.0.2
             - tp-id: Vlan20-GW
               ietf-l3-unicast-topology:l3-termination-point-attributes:
                 ip-address:
-                  - "10.20.0.2"
-
-        # --- Passerelle 2 (Routeur logique sur dist-sw-02) ---
+                  - 10.20.0.2
         - node-id: rtr-dist-02
           supporting-node:
             - network-ref: l2-campus-network
               node-ref: dist-sw-02
           ietf-l3-unicast-topology:l3-node-attributes:
-            name: "rtr-dist-02"
+            name: rtr-dist-02
             router-id:
-              - "10.255.0.2"
+              - 10.255.0.2
             prefix:
-              - prefix: "10.10.0.0/24"
+              - prefix: 10.10.0.0/24
                 metric: 10
-              - prefix: "10.20.0.0/24"
+              - prefix: 10.20.0.0/24
                 metric: 10
           ietf-network-topology:termination-point:
             - tp-id: Vlan4000
@@ -274,17 +187,15 @@ ietf-network:networks:
                   tp-ref: Eth1/49
               ietf-l3-unicast-topology:l3-termination-point-attributes:
                 ip-address:
-                  - "10.255.255.2"
+                  - 10.255.255.2
             - tp-id: Vlan10-GW
               ietf-l3-unicast-topology:l3-termination-point-attributes:
                 ip-address:
-                  - "10.10.0.3"
+                  - 10.10.0.3
             - tp-id: Vlan20-GW
               ietf-l3-unicast-topology:l3-termination-point-attributes:
                 ip-address:
-                  - "10.20.0.3"
-
-      # --- Lien L3 entre les deux routeurs de distribution ---
+                  - 10.20.0.3
       ietf-network-topology:link:
         - link-id: l3-link-dist1-dist2
           source:
@@ -297,5 +208,5 @@ ietf-network:networks:
             - network-ref: l2-campus-network
               link-ref: link-dist1-dist2
           ietf-l3-unicast-topology:l3-link-attributes:
-            name: "Interconnexion L3 Distribution"
+            name: Interconnexion L3 Distribution
             metric1: 10

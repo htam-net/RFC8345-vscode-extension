@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 48 48"
+>
+  <path
+    d="M12 36a8 8 0 0 1-1-16 13 13 0 0 1 25-2 9 9 0 0 1 1 18H12z"
+    fill="#76bce5"
+    stroke="#26739b"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />  
+</svg>

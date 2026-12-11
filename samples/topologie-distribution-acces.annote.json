@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "networks": {
+    "l2-campus-network": {
+      "nodes": {
+        "acc-sw-01": {
+          "color": "#6a1b9a"
+        },
+        "acc-sw-04": {
+          "color": "#6a1b9a"
+        }
+      }
+    }
+  }
+}

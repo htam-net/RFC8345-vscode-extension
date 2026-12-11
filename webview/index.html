@@ -47,6 +47,12 @@
         input:focus, select:focus {
             outline: 1px solid var(--vscode-focusBorder, #007fd4);
         }
+        input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            padding: 0;
+            flex: 0 0 auto;
+        }
         button {
             background: var(--vscode-button-background, #0e639c);
             color: var(--vscode-button-foreground, #ffffff);
@@ -73,6 +79,10 @@
         }
         button.danger:hover {
             background: #c53417;
+        }
+        button:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
         }
         button.small {
             padding: 3px 7px;
@@ -255,6 +265,12 @@
             flex: 1;
             min-width: 120px;
         }
+        .bulk-field-row {
+            display: grid;
+            grid-template-columns: minmax(110px, 1fr) 24px minmax(140px, 2fr);
+            align-items: center;
+            gap: 8px;
+        }
         .item-list {
             display: flex;
             flex-direction: column;
@@ -349,6 +365,12 @@
             <select id="networkSelect" title="Réseau actif dans ietf-network:networks"></select>
             <button id="addNetworkBtn" class="secondary" title="Ajouter un nouveau réseau RFC 8345">+ Réseau</button>
         </div>
+        <div class="toolbar-group" id="vlanOverlayGroup" style="display: none;">
+            <label for="vlanSelect"><strong>VLAN :</strong></label>
+            <select id="vlanSelect" title="Mettre en évidence les membres explicites du VLAN RFC 8944">
+                <option value="">Aucun overlay</option>
+            </select>
+        </div>
         <div class="toolbar-group">
             <label for="networkIdInput"><strong>network-id :</strong></label>
             <input id="networkIdInput" type="text" value="network-1" />
@@ -356,11 +378,13 @@
         </div>
         <button id="addNodeBtn">+ Nœud (node-id)</button>
         <button id="linkSelectedBtn">+ Lien entre 2 nœuds sélectionnés</button>
+        <button id="editSelectedNodesBtn" class="secondary">Attributs nœuds sélectionnés…</button>
+        <button id="editSelectedNodesAppearanceBtn" class="secondary">Apparence nœuds sélectionnés…</button>
         <button id="deleteSelectedBtn" class="secondary">Supprimer sélection</button>
         <button id="layoutBtn" class="secondary">Réorganiser</button>
     </div>
     <div class="hint">
-        Astuce : <strong>clic droit</strong> sur un nœud ou un lien pour le renommer ou gérer ses dépendances RFC 8345. <strong>Ctrl/Cmd + clic</strong> sur 2 nœuds puis « + Lien » pour créer un lien.
+    Astuce : <strong>Ctrl/Cmd + clic</strong> pour ajouter ou retirer un nœud de la sélection, ou faites glisser sur le fond pour sélectionner par cadre. Utilisez les actions de sélection pour modifier les attributs, la couleur ou supprimer les nœuds. Le sélecteur VLAN met en évidence les nœuds et liens dont un point de terminaison porte le <code>port-vlan-id</code> choisi. <strong>Clic droit</strong> pour modifier un nœud ou un lien individuellement.
     </div>
     <div id="errorBanner" class="error-banner"></div>
     <div id="cy"></div>
@@ -381,6 +405,7 @@
     <script>
         // Acquire the VS Code webview bridge API and hold the active network state in memory
         const vscode = acquireVsCodeApi();
+        const NODE_ICONS = __NODE_ICONS__;
         let currentNetworkIndex = 0;
         let currentNetworkId = 'network-1';
         let currentNetworkTypes = {};
@@ -388,9 +413,12 @@
         let currentL2TopoAttrs = undefined;
         let allNetworks = [{ networkId: 'network-1', nodes: [], links: [] }];
         let annotationsFile = { version: 1, networks: {} };
+        let selectedVlanId = '';
 
         const cyContainer = document.getElementById('cy');
         const networkSelect = document.getElementById('networkSelect');
+        const vlanOverlayGroup = document.getElementById('vlanOverlayGroup');
+        const vlanSelect = document.getElementById('vlanSelect');
         const networkIdInput = document.getElementById('networkIdInput');
         const networkPropsBtn = document.getElementById('networkPropsBtn');
         const errorBanner = document.getElementById('errorBanner');
@@ -409,6 +437,8 @@
         const cy = cytoscape({
             container: cyContainer,
             selectionType: 'additive',
+            boxSelectionEnabled: true,
+            boxSelectionType: 'additive',
             elements: [],
             style: [
                 {
@@ -417,8 +447,10 @@
                         'background-color': '#0e639c',
                         'label': 'data(label)',
                         'color': '#ffffff',
-                        'text-valign': 'center',
-                        'text-halign': 'center',
+                        'text-valign': 'data(labelValign)',
+                        'text-halign': 'data(labelHalign)',
+                        'text-margin-x': 'data(labelMarginX)',
+                        'text-margin-y': 'data(labelMarginY)',
                         'shape': 'roundrectangle',
                         'width': 'label',
                         'height': 'label',
@@ -448,6 +480,36 @@
                     }
                 },
                 {
+                    selector: 'node[customIcon]',
+                    style: {
+                        'background-color': 'transparent',
+                        'background-opacity': 0,
+                        'background-image': 'data(iconImage)',
+                        'background-fit': 'contain',
+                        'background-clip': 'none',
+                        'background-width': '100%',
+                        'background-height': '100%',
+                        'width': 48,
+                        'height': 48,
+                        'padding': 0,
+                        'border-width': 0
+                    }
+                },
+                {
+                    selector: 'node.vlan-dim',
+                    style: {
+                        'opacity': 0.18
+                    }
+                },
+                {
+                    selector: 'node.vlan-member',
+                    style: {
+                        'border-width': 4,
+                        'border-color': '#ffd166',
+                        'font-weight': 'bold'
+                    }
+                },
+                {
                     selector: 'node:selected',
                     style: {
                         'border-width': 3,
@@ -468,6 +530,42 @@
                         'text-background-padding': '2px',
                         'text-wrap': 'wrap',
                         'text-max-width': '160px'
+                    }
+                },
+                {
+                    selector: 'edge[sourceTpLabel]',
+                    style: {
+                        'source-label': 'data(sourceTpLabel)',
+                        'source-text-offset': 'data(sourceTpLabelOffset)',
+                        'source-text-rotation': 'none',
+                        'font-size': 9,
+                        'color': '#f3f6f8',
+                        'text-background-color': '#263744',
+                        'text-background-opacity': 0.95,
+                        'text-background-shape': 'round-rectangle',
+                        'text-background-padding': '3px',
+                        'text-border-color': '#718896',
+                        'text-border-width': 1,
+                        'text-border-opacity': 1,
+                        'text-wrap': 'none'
+                    }
+                },
+                {
+                    selector: 'edge[targetTpLabel]',
+                    style: {
+                        'target-label': 'data(targetTpLabel)',
+                        'target-text-offset': 'data(targetTpLabelOffset)',
+                        'target-text-rotation': 'none',
+                        'font-size': 9,
+                        'color': '#f3f6f8',
+                        'text-background-color': '#263744',
+                        'text-background-opacity': 0.95,
+                        'text-background-shape': 'round-rectangle',
+                        'text-background-padding': '3px',
+                        'text-border-color': '#718896',
+                        'text-border-width': 1,
+                        'text-border-opacity': 1,
+                        'text-wrap': 'none'
                     }
                 },
                 {
@@ -502,6 +600,20 @@
                     }
                 },
                 {
+                    selector: 'edge.vlan-dim',
+                    style: {
+                        'opacity': 0.12
+                    }
+                },
+                {
+                    selector: 'edge.vlan-member',
+                    style: {
+                        'line-color': '#ffd166',
+                        'width': 4,
+                        'z-index': 10
+                    }
+                },
+                {
                     selector: 'edge:selected',
                     style: {
                         'line-color': '#f9c74f'
@@ -509,6 +621,58 @@
                 }
             ],
             layout: { name: 'cose', animate: false }
+        });
+
+        let modifierClickSelection = null;
+        cy.on('tapstart', 'node', (evt) => {
+            const originalEvent = evt.originalEvent;
+            if (originalEvent?.ctrlKey || originalEvent?.metaKey) {
+                modifierClickSelection = {
+                    nodeId: evt.target.id(),
+                    wasSelected: evt.target.selected()
+                };
+            } else {
+                modifierClickSelection = null;
+            }
+        });
+        cy.on('tap', 'node', (evt) => {
+            const node = evt.target;
+            const originalEvent = evt.originalEvent;
+            if (
+                modifierClickSelection?.nodeId === node.id() &&
+                (originalEvent?.ctrlKey || originalEvent?.metaKey)
+            ) {
+                if (modifierClickSelection.wasSelected) {
+                    node.unselect();
+                } else {
+                    node.select();
+                }
+            }
+            modifierClickSelection = null;
+        });
+
+        let lastObjectTap;
+        cy.on('tap', 'node, edge', (evt) => {
+            const element = evt.target;
+            const objectType = element.isNode() ? 'node' : 'link';
+            const objectId = element.id();
+            const now = Date.now();
+            if (
+                lastObjectTap?.objectType === objectType &&
+                lastObjectTap.objectId === objectId &&
+                now - lastObjectTap.time <= 450
+            ) {
+                vscode.postMessage({
+                    type: 'highlightYamlObject',
+                    objectType,
+                    objectId,
+                    networkId: currentNetworkId,
+                    networkIndex: currentNetworkIndex
+                });
+                lastObjectTap = undefined;
+                return;
+            }
+            lastObjectTap = { objectType, objectId, time: now };
         });
 
         // --- State & Label Helpers ---
@@ -652,6 +816,130 @@
             });
         }
 
+        function getTpVlanId(tp) {
+            const value = tp?.l2Attributes?.extra?.['port-vlan-id'];
+            if (typeof value !== 'number' && typeof value !== 'string') {
+                return undefined;
+            }
+            const vlanId = Number(value);
+            return Number.isInteger(vlanId) && vlanId >= 0 ? String(vlanId) : undefined;
+        }
+
+        function getTerminationPointLabel(nodeId, tpId) {
+            if (!tpId) {
+                return '';
+            }
+            const node = cy.getElementById(nodeId);
+            const tps = node.empty() ? [] : normalizeNodeTps(nodeId, node.data('tps'));
+            const tp = tps.find((item) => item.id === tpId);
+            if (!tp) {
+                return tpId;
+            }
+
+            const vlanId = getTpVlanId(tp);
+            const encapsulationType = tp.l2Attributes?.encapsulationType?.toLowerCase();
+            const isTrunk =
+                encapsulationType === 'dot1q' ||
+                encapsulationType === 'ietf-l2-topology:dot1q';
+            const membership = vlanId !== undefined ? `VLAN ${vlanId}` : isTrunk ? 'T' : '';
+            return membership ? `${tpId} · ${membership}` : tpId;
+        }
+
+        function refreshLinkTerminationPointLabels() {
+            cy.edges().forEach((edge) => {
+                const sourceLabel = getTerminationPointLabel(
+                    edge.data('source'),
+                    edge.data('sourceTp')
+                );
+                const targetLabel = getTerminationPointLabel(
+                    edge.data('target'),
+                    edge.data('targetTp')
+                );
+                if (sourceLabel) {
+                    edge.data('sourceTpLabel', sourceLabel);
+                    edge.data('sourceTpLabelOffset', Math.min(sourceLabel.length * 2.6 + 8, 80));
+                } else {
+                    edge.removeData('sourceTpLabel sourceTpLabelOffset');
+                }
+                if (targetLabel) {
+                    edge.data('targetTpLabel', targetLabel);
+                    edge.data('targetTpLabelOffset', Math.min(targetLabel.length * 2.6 + 8, 80));
+                } else {
+                    edge.removeData('targetTpLabel targetTpLabelOffset');
+                }
+            });
+        }
+
+        function renderVlanSelect() {
+            const vlanIds = new Set();
+            cy.nodes().forEach((node) => {
+                const tps = Array.isArray(node.data('tps')) ? node.data('tps') : [];
+                tps.forEach((tp) => {
+                    const vlanId = getTpVlanId(tp);
+                    if (vlanId !== undefined) {
+                        vlanIds.add(vlanId);
+                    }
+                });
+            });
+
+            vlanSelect.innerHTML = '';
+            const noOverlay = document.createElement('option');
+            noOverlay.value = '';
+            noOverlay.textContent = 'Aucun overlay';
+            vlanSelect.appendChild(noOverlay);
+            [...vlanIds]
+                .sort((a, b) => Number(a) - Number(b))
+                .forEach((vlanId) => {
+                    const option = document.createElement('option');
+                    option.value = vlanId;
+                    option.textContent = `VLAN ${vlanId}`;
+                    vlanSelect.appendChild(option);
+                });
+
+            vlanOverlayGroup.style.display = vlanIds.size > 0 ? 'flex' : 'none';
+            if (!vlanIds.has(selectedVlanId)) {
+                selectedVlanId = '';
+            }
+            vlanSelect.value = selectedVlanId;
+            applyVlanOverlay();
+        }
+
+        function nodeHasVlan(node, vlanId) {
+            const tps = Array.isArray(node.data('tps')) ? node.data('tps') : [];
+            return tps.some((tp) => getTpVlanId(tp) === vlanId);
+        }
+
+        function linkHasVlanPort(edge, vlanId) {
+            const endpoints = [
+                { nodeId: edge.data('source'), tpId: edge.data('sourceTp') },
+                { nodeId: edge.data('target'), tpId: edge.data('targetTp') }
+            ];
+            return endpoints.some(({ nodeId, tpId }) => {
+                const node = cy.getElementById(nodeId);
+                if (node.empty() || !tpId) {
+                    return false;
+                }
+                const tps = Array.isArray(node.data('tps')) ? node.data('tps') : [];
+                const tp = tps.find((item) => item.id === tpId);
+                return tp ? getTpVlanId(tp) === vlanId : false;
+            });
+        }
+
+        function applyVlanOverlay() {
+            cy.nodes().removeClass('vlan-member vlan-dim');
+            cy.edges().removeClass('vlan-member vlan-dim');
+            if (!selectedVlanId) {
+                return;
+            }
+
+            cy.nodes().forEach((node) => {
+                node.addClass(nodeHasVlan(node, selectedVlanId) ? 'vlan-member' : 'vlan-dim');
+            });
+            cy.edges().forEach((edge) => {
+                edge.addClass(linkHasVlanPort(edge, selectedVlanId) ? 'vlan-member' : 'vlan-dim');
+            });
+        }
+
         // --- Visual Annotations (.annote.json) Helpers ---
 
         /** Sets a Cytoscape data field or removes it when cleared so conditional selectors fall back to defaults. */
@@ -687,6 +975,14 @@
             return getNetAnnotations(currentNetworkId)?.links?.[linkId] ?? {};
         }
 
+        function isValidNodePosition(position) {
+            return (
+                position &&
+                Number.isFinite(position.x) &&
+                Number.isFinite(position.y)
+            );
+        }
+
         function setNodeAnnotation(nodeId, ann) {
             const netAnn = getNetAnnotations(currentNetworkId, true);
             netAnn.nodes = netAnn.nodes || {};
@@ -696,6 +992,16 @@
             }
             if (ann.shape) {
                 cleaned.shape = ann.shape;
+            }
+            if (ann.icon && Object.prototype.hasOwnProperty.call(NODE_ICONS, ann.icon)) {
+                cleaned.icon = ann.icon;
+            }
+            if (NODE_LABEL_LAYOUTS.some((layout) => layout.value === ann.labelPosition)) {
+                cleaned.labelPosition = ann.labelPosition;
+            }
+            const position = ann.position ?? getNodeAnnotation(nodeId).position;
+            if (isValidNodePosition(position)) {
+                cleaned.position = { x: position.x, y: position.y };
             }
             if (Object.keys(cleaned).length > 0) {
                 netAnn.nodes[nodeId] = cleaned;
@@ -771,12 +1077,19 @@
             }
         }
 
-        /** Applies stored color/shape/line overrides from `annotationsFile` onto Cytoscape elements. */
+        /** Applies stored visual overrides from `annotationsFile` onto Cytoscape elements. */
         function applyAnnotationsToGraph() {
             cy.nodes().forEach((n) => {
                 const ann = getNodeAnnotation(n.id());
                 setOrRemoveData(n, 'customColor', ann.color);
                 setOrRemoveData(n, 'customShape', ann.shape);
+                setOrRemoveData(n, 'customIcon', ann.icon);
+                setOrRemoveData(n, 'iconImage', getNodeIconDataUri(ann.icon));
+                const labelLayout = getNodeLabelLayout(ann.labelPosition);
+                n.data('labelValign', labelLayout.valign);
+                n.data('labelHalign', labelLayout.halign);
+                n.data('labelMarginX', labelLayout.marginX);
+                n.data('labelMarginY', labelLayout.marginY);
             });
             cy.edges().forEach((e) => {
                 const ann = getLinkAnnotation(e.id());
@@ -787,7 +1100,16 @@
             });
         }
 
-        /** Sends the current visual annotation state to the extension host to save `.annote.json`. */
+        function applyNodePositionsFromAnnotations() {
+            cy.nodes().forEach((node) => {
+                const position = getNodeAnnotation(node.id()).position;
+                if (isValidNodePosition(position)) {
+                    node.position({ x: position.x, y: position.y });
+                }
+            });
+        }
+
+        /** Sends the current annotation state to the extension host to save `.annote.json`. */
         function emitAnnotationsUpdate() {
             vscode.postMessage({
                 type: 'updateAnnotations',
@@ -795,11 +1117,35 @@
             });
         }
 
+        function saveNodePositions() {
+            let changed = false;
+            cy.nodes().forEach((node) => {
+                const position = node.position();
+                const existing = getNodeAnnotation(node.id()).position;
+                if (
+                    !isValidNodePosition(existing) ||
+                    existing.x !== position.x ||
+                    existing.y !== position.y
+                ) {
+                    setNodeAnnotation(node.id(), {
+                        ...getNodeAnnotation(node.id()),
+                        position: { x: position.x, y: position.y }
+                    });
+                    changed = true;
+                }
+            });
+            if (changed) {
+                emitAnnotationsUpdate();
+            }
+        }
+
         /**
          * Serializes the current Cytoscape graph back to the extension host so the YAML file
          * (and optionally `.annote.json`) is updated immediately.
          */
         function emitTopologyUpdate(includeAnnotations = false) {
+            renderVlanSelect();
+            refreshLinkTerminationPointLabels();
             const nodes = cy.nodes().map((n) => {
                 const tps = normalizeNodeTps(n.id(), n.data('tps'));
                 const supportingNodes = Array.isArray(n.data('supportingNodes'))
@@ -853,6 +1199,9 @@
         function runLayout() {
             cy.layout({ name: 'cose', animate: true, animationDuration: 250 }).run();
         }
+
+        cy.on('free', 'node', saveNodePositions);
+        cy.on('layoutstop', saveNodePositions);
 
         // --- Context Menu ---
         /** Closes and clears the floating right-click context menu. */
@@ -1250,6 +1599,132 @@
             '#546e7a'
         ];
 
+        const NODE_SHAPES = [
+            { value: '', label: 'Par défaut (rectangle arrondi)' },
+            { value: 'roundrectangle', label: 'Rectangle arrondi' },
+            { value: 'rectangle', label: 'Rectangle' },
+            { value: 'ellipse', label: 'Cercle / Ellipse' },
+            { value: 'diamond', label: 'Losange' },
+            { value: 'hexagon', label: 'Hexagone' },
+            { value: 'triangle', label: 'Triangle' },
+            { value: 'pentagon', label: 'Pentagone' },
+            { value: 'octagon', label: 'Octogone' },
+            { value: 'star', label: 'Étoile' }
+        ];
+
+        const NODE_LABEL_LAYOUTS = [
+            {
+                value: 'center',
+                label: 'Centre (dans le nœud)',
+                valign: 'center',
+                halign: 'center',
+                marginX: 0,
+                marginY: 0
+            },
+            { value: 'top', label: 'Au-dessus', valign: 'top', halign: 'center', marginX: 0, marginY: -10 },
+            { value: 'bottom', label: 'En dessous', valign: 'bottom', halign: 'center', marginX: 0, marginY: 10 },
+            { value: 'left', label: 'À gauche', valign: 'center', halign: 'left', marginX: -10, marginY: 0 },
+            { value: 'right', label: 'À droite', valign: 'center', halign: 'right', marginX: 10, marginY: 0 },
+            {
+                value: 'top-left',
+                label: 'En haut à gauche',
+                valign: 'top',
+                halign: 'left',
+                marginX: -10,
+                marginY: -10
+            },
+            {
+                value: 'top-right',
+                label: 'En haut à droite',
+                valign: 'top',
+                halign: 'right',
+                marginX: 10,
+                marginY: -10
+            },
+            {
+                value: 'bottom-left',
+                label: 'En bas à gauche',
+                valign: 'bottom',
+                halign: 'left',
+                marginX: -10,
+                marginY: 10
+            },
+            {
+                value: 'bottom-right',
+                label: 'En bas à droite',
+                valign: 'bottom',
+                halign: 'right',
+                marginX: 10,
+                marginY: 10
+            }
+        ];
+
+        const NODE_ICON_OPTIONS = Object.entries(NODE_ICONS).map(([value, icon]) => ({
+            value,
+            label: icon.label
+        }));
+
+        function getNodeIconDataUri(iconId) {
+            const icon = NODE_ICONS[iconId];
+            return icon?.src;
+        }
+
+        function getNodeLabelLayout(position) {
+            return (
+                NODE_LABEL_LAYOUTS.find((layout) => layout.value === position) ||
+                NODE_LABEL_LAYOUTS[0]
+            );
+        }
+
+        function buildAppearanceSelectRow(labelText, select) {
+            const row = document.createElement('div');
+            row.className = 'field-row';
+            const label = document.createElement('label');
+            label.textContent = labelText;
+            row.append(label, select);
+            return row;
+        }
+
+        function buildNodeIconSelect(value, allowUnchanged = false) {
+            const select = document.createElement('select');
+            if (allowUnchanged) {
+                const unchanged = document.createElement('option');
+                unchanged.value = '__unchanged__';
+                unchanged.textContent = 'Ne pas modifier';
+                select.appendChild(unchanged);
+            }
+            const none = document.createElement('option');
+            none.value = '';
+            none.textContent = 'Aucune icône (forme)';
+            select.appendChild(none);
+            NODE_ICON_OPTIONS.forEach((icon) => {
+                const option = document.createElement('option');
+                option.value = icon.value;
+                option.textContent = icon.label;
+                select.appendChild(option);
+            });
+            select.value = value;
+            return select;
+        }
+
+        function buildNodeLabelPositionSelect(value, allowUnchanged = false) {
+            const select = document.createElement('select');
+            if (allowUnchanged) {
+                const unchanged = document.createElement('option');
+                unchanged.value = '__unchanged__';
+                unchanged.textContent = 'Ne pas modifier';
+                select.appendChild(unchanged);
+            }
+            NODE_LABEL_LAYOUTS.forEach((layout) => {
+                const option = document.createElement('option');
+                option.value = layout.value;
+                option.textContent = layout.label;
+                select.appendChild(option);
+            });
+            select.value = value;
+            return select;
+        }
+
         function buildColorControl(initialColor, defaultHex, onChange) {
             const container = document.createElement('div');
             container.style.display = 'flex';
@@ -1308,6 +1783,8 @@
             const existing = getNodeAnnotation(nodeId);
             let draftColor = existing.color ?? '';
             let draftShape = existing.shape ?? '';
+            let draftIcon = existing.icon ?? '';
+            let draftLabelPosition = existing.labelPosition ?? 'center';
 
             openModal(`Apparence du nœud « ${nodeId} »`, (body, footer) => {
                 const sec = document.createElement('div');
@@ -1322,19 +1799,7 @@
                 const shapeLabel = document.createElement('label');
                 shapeLabel.textContent = 'Forme :';
                 const shapeSel = document.createElement('select');
-                const shapes = [
-                    { value: '', label: 'Par défaut (rectangle arrondi)' },
-                    { value: 'roundrectangle', label: 'Rectangle arrondi' },
-                    { value: 'rectangle', label: 'Rectangle' },
-                    { value: 'ellipse', label: 'Cercle / Ellipse' },
-                    { value: 'diamond', label: 'Losange' },
-                    { value: 'hexagon', label: 'Hexagone' },
-                    { value: 'triangle', label: 'Triangle' },
-                    { value: 'pentagon', label: 'Pentagone' },
-                    { value: 'octagon', label: 'Octogone' },
-                    { value: 'star', label: 'Étoile' }
-                ];
-                shapes.forEach((s) => {
+                NODE_SHAPES.forEach((s) => {
                     const opt = document.createElement('option');
                     opt.value = s.value;
                     opt.textContent = s.label;
@@ -1348,12 +1813,27 @@
                 });
                 shapeRow.append(shapeLabel, shapeSel);
 
+                const iconSelect = buildNodeIconSelect(draftIcon);
+                iconSelect.addEventListener('change', () => {
+                    draftIcon = iconSelect.value;
+                });
+                const labelPositionSelect = buildNodeLabelPositionSelect(draftLabelPosition);
+                labelPositionSelect.addEventListener('change', () => {
+                    draftLabelPosition = labelPositionSelect.value;
+                });
+
                 const note = document.createElement('div');
                 note.className = 'section-subtitle';
                 note.textContent =
-                    'Enregistré dans le fichier annexe .annote.json sans modifier le fichier YAML RFC 8345.';
+                    'La forme, l’icône et la position du nom sont enregistrées dans le fichier annexe .annote.json, sans modifier le fichier YAML RFC 8345.';
 
-                sec.append(colorCtrl, shapeRow, note);
+                sec.append(
+                    colorCtrl,
+                    shapeRow,
+                    buildAppearanceSelectRow('Icône :', iconSelect),
+                    buildAppearanceSelectRow('Position du nom :', labelPositionSelect),
+                    note
+                );
                 body.appendChild(sec);
 
                 footer.appendChild(
@@ -1369,13 +1849,243 @@
                     makeButton('Enregistrer', '', () => {
                         setNodeAnnotation(nodeId, {
                             color: draftColor || undefined,
-                            shape: draftShape || undefined
+                            shape: draftShape || undefined,
+                            icon: draftIcon || undefined,
+                            labelPosition:
+                                draftLabelPosition === 'center' ? undefined : draftLabelPosition
                         });
                         applyAnnotationsToGraph();
                         closeModal();
                         emitAnnotationsUpdate();
                     })
                 );
+            });
+        }
+
+        function getSelectedNodesForBulkAction() {
+            const selectedNodes = cy.nodes(':selected');
+            if (selectedNodes.length === 0) {
+                vscode.postMessage({
+                    type: 'notifyError',
+                    message: 'Sélectionnez au moins un nœud.'
+                });
+                return null;
+            }
+            return selectedNodes;
+        }
+
+        function openBulkNodeAppearanceModal() {
+            const selectedNodes = getSelectedNodesForBulkAction();
+            if (!selectedNodes) {
+                return;
+            }
+
+            let draftColor = '';
+            let colorWasChanged = false;
+            let draftShape;
+            let shapeWasChanged = false;
+            let draftIcon = '__unchanged__';
+            let iconWasChanged = false;
+            let draftLabelPosition = '__unchanged__';
+            let labelPositionWasChanged = false;
+            openModal(`Apparence de ${selectedNodes.length} nœud(s)`, (body, footer) => {
+                const sec = document.createElement('div');
+                sec.className = 'section';
+                sec.appendChild(
+                    buildColorControl(draftColor, '#0e639c', (value) => {
+                        draftColor = value;
+                        colorWasChanged = true;
+                    })
+                );
+                const shapeRow = document.createElement('div');
+                shapeRow.className = 'field-row';
+                const shapeLabel = document.createElement('label');
+                shapeLabel.textContent = 'Forme :';
+                const shapeSelect = document.createElement('select');
+                const unchangedOption = document.createElement('option');
+                unchangedOption.value = '__unchanged__';
+                unchangedOption.textContent = 'Ne pas modifier';
+                unchangedOption.selected = true;
+                shapeSelect.appendChild(unchangedOption);
+                NODE_SHAPES.forEach((shape) => {
+                    const option = document.createElement('option');
+                    option.value = shape.value;
+                    option.textContent = shape.label;
+                    shapeSelect.appendChild(option);
+                });
+                shapeSelect.addEventListener('change', () => {
+                    draftShape = shapeSelect.value;
+                    shapeWasChanged = true;
+                });
+                shapeRow.append(shapeLabel, shapeSelect);
+                sec.appendChild(shapeRow);
+
+                const iconSelect = buildNodeIconSelect(draftIcon, true);
+                iconSelect.addEventListener('change', () => {
+                    draftIcon = iconSelect.value;
+                    iconWasChanged = true;
+                });
+                sec.appendChild(buildAppearanceSelectRow('Icône :', iconSelect));
+
+                const labelPositionSelect = buildNodeLabelPositionSelect(
+                    draftLabelPosition,
+                    true
+                );
+                labelPositionSelect.addEventListener('change', () => {
+                    draftLabelPosition = labelPositionSelect.value;
+                    labelPositionWasChanged = true;
+                });
+                sec.appendChild(buildAppearanceSelectRow('Position du nom :', labelPositionSelect));
+
+                const note = document.createElement('div');
+                note.className = 'section-subtitle';
+                note.textContent =
+                    'Les modifications sont enregistrées dans le fichier annexe .annote.json. « Défaut » retire la personnalisation correspondante des nœuds sélectionnés.';
+                sec.appendChild(note);
+                body.appendChild(sec);
+
+                footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
+                footer.appendChild(
+                    makeButton('Appliquer', '', () => {
+                        selectedNodes.forEach((node) => {
+                            const existing = getNodeAnnotation(node.id());
+                            setNodeAnnotation(node.id(), {
+                                color: colorWasChanged ? draftColor || undefined : existing.color,
+                                shape: shapeWasChanged ? draftShape || undefined : existing.shape,
+                                icon: iconWasChanged ? draftIcon || undefined : existing.icon,
+                                labelPosition: labelPositionWasChanged
+                                    ? draftLabelPosition === 'center'
+                                        ? undefined
+                                        : draftLabelPosition
+                                    : existing.labelPosition
+                            });
+                        });
+                        applyAnnotationsToGraph();
+                        closeModal();
+                        emitAnnotationsUpdate();
+                    })
+                );
+            });
+        }
+
+        function openBulkNodeAttributesModal() {
+            const selectedNodes = getSelectedNodesForBulkAction();
+            if (!selectedNodes) {
+                return;
+            }
+
+            openModal(`Attributs RFC de ${selectedNodes.length} nœud(s)`, (body, footer) => {
+                const note = document.createElement('div');
+                note.className = 'section-subtitle';
+                note.textContent =
+                    'Cochez les champs à appliquer. Les champs non cochés restent inchangés ; les points de terminaison et préfixes ne sont pas modifiés.';
+                body.appendChild(note);
+
+                const l3Sec = document.createElement('div');
+                l3Sec.className = 'section';
+                const l3Title = document.createElement('div');
+                l3Title.className = 'section-title';
+                l3Title.textContent = 'RFC 8346 — l3-node-attributes';
+                l3Sec.appendChild(l3Title);
+
+                const l2Sec = document.createElement('div');
+                l2Sec.className = 'section';
+                const l2Title = document.createElement('div');
+                l2Title.className = 'section-title';
+                l2Title.textContent = 'RFC 8944 — l2-node-attributes';
+                l2Sec.appendChild(l2Title);
+
+                const fields = [];
+                const addBulkField = (section, labelText, target, property, kind, placeholder) => {
+                    const row = document.createElement('div');
+                    row.className = 'bulk-field-row';
+                    const label = document.createElement('label');
+                    label.textContent = labelText;
+                    const apply = document.createElement('input');
+                    apply.type = 'checkbox';
+                    apply.setAttribute('aria-label', `Appliquer ${labelText}`);
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.placeholder = placeholder;
+                    input.disabled = true;
+                    apply.addEventListener('change', () => {
+                        input.disabled = !apply.checked;
+                        saveButton.disabled = !fields.some((field) => field.apply.checked);
+                    });
+                    row.append(label, apply, input);
+                    section.appendChild(row);
+                    const field = { apply, input, target, property, kind };
+                    fields.push(field);
+                    return field;
+                };
+
+                addBulkField(l3Sec, 'name :', 'l3', 'name', 'string', 'Nom DNS / hôte');
+                addBulkField(
+                    l3Sec,
+                    'router-id :',
+                    'l3',
+                    'routerId',
+                    'list',
+                    'Adresses séparées par des virgules'
+                );
+                addBulkField(
+                    l3Sec,
+                    'flag :',
+                    'l3',
+                    'flag',
+                    'list',
+                    'Drapeaux séparés par des virgules'
+                );
+                addBulkField(l2Sec, 'name :', 'l2', 'name', 'string', 'Nom du nœud L2');
+                addBulkField(l2Sec, 'flags :', 'l2', 'flags', 'list', 'Drapeaux séparés par des virgules');
+                addBulkField(
+                    l2Sec,
+                    'bridge-id :',
+                    'l2',
+                    'bridgeId',
+                    'list',
+                    'Identifiants séparés par des virgules'
+                );
+                addBulkField(
+                    l2Sec,
+                    'mgmt-address :',
+                    'l2',
+                    'managementAddress',
+                    'list',
+                    'Adresses séparées par des virgules'
+                );
+                addBulkField(l2Sec, 'mgmt-mac :', 'l2', 'managementMac', 'string', 'Adresse MAC');
+                addBulkField(l2Sec, 'mgmt-vlan :', 'l2', 'managementVlan', 'string', 'VLAN de gestion');
+                body.append(l3Sec, l2Sec);
+
+                const saveButton = makeButton('Appliquer', '', () => {
+                    selectedNodes.forEach((node) => {
+                        const nextL3 = { ...(node.data('l3Attributes') || {}) };
+                        const nextL2 = { ...(node.data('l2Attributes') || {}) };
+                        fields.forEach((field) => {
+                            if (!field.apply.checked) {
+                                return;
+                            }
+                            const value =
+                                field.kind === 'list'
+                                    ? parseCommaStrings(field.input.value)
+                                    : parseOptionalString(field.input.value);
+                            if (field.target === 'l3') {
+                                nextL3[field.property] = value;
+                            } else {
+                                nextL2[field.property] = value;
+                            }
+                        });
+                        const tps = normalizeNodeTps(node.id(), node.data('tps'));
+                        node.data('l3Attributes', nextL3);
+                        node.data('l2Attributes', nextL2);
+                        node.data('label', computeNodeLabel(node.id(), nextL2, nextL3, tps));
+                    });
+                    closeModal();
+                    emitTopologyUpdate();
+                });
+                saveButton.disabled = true;
+                footer.append(makeButton('Annuler', 'secondary', closeModal), saveButton);
             });
         }
 
@@ -2709,6 +3419,7 @@
                     hasDependencies: false
                 }
             });
+            applyAnnotationsToGraph();
             runLayout();
             emitTopologyUpdate();
         });
@@ -2753,6 +3464,13 @@
             emitTopologyUpdate();
         });
 
+        document
+            .getElementById('editSelectedNodesBtn')
+            .addEventListener('click', openBulkNodeAttributesModal);
+        document
+            .getElementById('editSelectedNodesAppearanceBtn')
+            .addEventListener('click', openBulkNodeAppearanceModal);
+
         document.getElementById('deleteSelectedBtn').addEventListener('click', () => {
             const selected = cy.elements(':selected');
             if (selected.length > 0) {
@@ -2763,15 +3481,19 @@
         });
 
         document.getElementById('layoutBtn').addEventListener('click', runLayout);
+        vlanSelect.addEventListener('change', () => {
+            selectedVlanId = vlanSelect.value;
+            applyVlanOverlay();
+        });
 
         // --- Extension Host Message Listener ---
         // Receives topology or sidecar annotation updates whenever the backing files change
         window.addEventListener('message', (event) => {
             const msg = event.data;
             if (msg.type === 'loadAnnotations') {
-                // Refresh colors/shapes in place without disrupting node positions
                 annotationsFile = msg.payload || { version: 1, networks: {} };
                 applyAnnotationsToGraph();
+                applyNodePositionsFromAnnotations();
                 return;
             }
             if (msg.type === 'loadTopology') {
@@ -2817,6 +3539,11 @@
                     !isSwitchingNetwork &&
                     cy.nodes().length > 0 &&
                     payload.nodes.every((n) => Boolean(savedPositions[n.id]));
+                const hadAllAnnotatedPositions =
+                    payload.nodes.length > 0 &&
+                    payload.nodes.every((n) =>
+                        isValidNodePosition(getNodeAnnotation(n.id).position)
+                    );
 
                 const elements = [];
                 for (const n of payload.nodes) {
@@ -2835,8 +3562,10 @@
                             hasDependencies: computeNodeHasDeps(tps, supportingNodes)
                         }
                     };
-                    if (savedPositions[n.id]) {
-                        nodeEl.position = savedPositions[n.id];
+                    const savedPosition =
+                        savedPositions[n.id] ?? getNodeAnnotation(n.id).position;
+                    if (isValidNodePosition(savedPosition)) {
+                        nodeEl.position = { x: savedPosition.x, y: savedPosition.y };
                     }
                     elements.push(nodeEl);
                 }
@@ -2862,8 +3591,10 @@
 
                 cy.elements().remove();
                 cy.add(elements);
+                refreshLinkTerminationPointLabels();
                 applyAnnotationsToGraph();
-                if (!hadAllPositions && payload.nodes.length > 0) {
+                renderVlanSelect();
+                if (!hadAllPositions && !hadAllAnnotatedPositions && payload.nodes.length > 0) {
                     runLayout();
                 }
             }
