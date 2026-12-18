@@ -1,48 +1,48 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Éditeur RFC 8345 (YAML)</title>
+    <title>RFC 8345 (YAML) Editor</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
     <link rel="stylesheet" href="__WEBVIEW_CSS__" />
 </head>
 <body>
     <div class="toolbar">
         <div class="toolbar-group">
-            <label for="networkSelect"><strong>Réseau :</strong></label>
-            <select id="networkSelect" title="Réseau actif dans ietf-network:networks"></select>
-            <button id="addNetworkBtn" class="secondary" title="Ajouter un nouveau réseau RFC 8345">+ Réseau</button>
+            <label for="networkSelect"><strong>Network:</strong></label>
+            <select id="networkSelect" title="Active network in ietf-network:networks"></select>
+            <button id="addNetworkBtn" class="secondary" title="Add a new RFC 8345 network">+ Network</button>
         </div>
         <div class="toolbar-group" id="vlanOverlayGroup" style="display: none;">
-            <label for="vlanSelect"><strong>VLAN :</strong></label>
-            <select id="vlanSelect" title="Mettre en évidence les membres explicites du VLAN RFC 8944">
-                <option value="">Aucun overlay</option>
+            <label for="vlanSelect"><strong>VLAN:</strong></label>
+            <select id="vlanSelect" title="Highlight explicit members of the RFC 8944 VLAN">
+                <option value="">No overlay</option>
             </select>
         </div>
         <div class="toolbar-group">
             <label for="networkIdInput"><strong>network-id :</strong></label>
             <input id="networkIdInput" type="text" value="network-1" />
-            <button id="networkPropsBtn" class="secondary" title="Type réseau et attributs RFC 8346 / 8944">L2 / L3…</button>
+            <button id="networkPropsBtn" class="secondary" title="Network type and RFC 8346 / 8944 attributes">L2 / L3…</button>
         </div>
-        <button id="addNodeBtn">+ Nœud (node-id)</button>
+        <button id="addNodeBtn">+ Node (node-id)</button>
         <button id="addTerminationPointBtn">+ Interface (TP)</button>
-        <button id="linkSelectedBtn">+ Lien entre 2 nœuds sélectionnés</button>
-        <button id="editSelectedNodesBtn" class="secondary">Attributs nœuds sélectionnés…</button>
-        <button id="editSelectedNodesAppearanceBtn" class="secondary">Apparence nœuds sélectionnés…</button>
-        <button id="deleteSelectedBtn" class="secondary">Supprimer sélection</button>
-        <button id="layoutBtn" class="secondary">Réorganiser</button>
+        <button id="linkSelectedBtn">+ Link selected nodes</button>
+        <button id="editSelectedNodesBtn" class="secondary">Edit selected node attributes…</button>
+        <button id="editSelectedNodesAppearanceBtn" class="secondary">Edit selected node appearance…</button>
+        <button id="deleteSelectedBtn" class="secondary">Delete selection</button>
+        <button id="layoutBtn" class="secondary">Rearrange</button>
     </div>
     <div class="hint">
-    Astuce : sélectionnez un nœud ou un lien pour modifier ses propriétés dans le panneau <strong>Physique / Layer 3 / Layer 2</strong>. Déplacez un nœud en le faisant glisser, ou réorganisez ses interfaces (TP) en les faisant glisser à l’intérieur du nœud. <strong>Ctrl/Cmd + clic</strong> ou la sélection par cadre permettent de sélectionner plusieurs nœuds pour les actions groupées. Le sélecteur VLAN met en évidence les nœuds et liens dont un point de terminaison porte le <code>port-vlan-id</code> choisi. <strong>Clic droit</strong> pour accéder aux actions avancées.
+    Tip: select a node or link to edit its properties in the <strong>Physical / Layer 3 / Layer 2</strong> panel. Drag a node to move it, or drag its interfaces (TPs) within the node to rearrange them. Use <strong>Ctrl/Cmd + click</strong> or box selection to select multiple nodes for bulk actions. The VLAN selector highlights nodes and links with a termination point using the selected <code>port-vlan-id</code>. <strong>Right-click</strong> to access advanced actions.
     </div>
     <div id="errorBanner" class="error-banner"></div>
     <div class="graph-workspace">
         <div id="cy"></div>
-        <aside class="properties-panel" aria-label="Propriétés de l’élément sélectionné">
-            <div id="propertiesHeading" class="properties-heading">Propriétés</div>
-            <div class="property-tabs" role="tablist" aria-label="Catégories de propriétés">
-                <button class="property-tab active" type="button" role="tab" data-property-tab="physical" aria-selected="true">Physique</button>
+        <aside class="properties-panel" aria-label="Selected element properties">
+            <div id="propertiesHeading" class="properties-heading">Properties</div>
+            <div class="property-tabs" role="tablist" aria-label="Property categories">
+                <button class="property-tab active" type="button" role="tab" data-property-tab="physical" aria-selected="true">Physical</button>
                 <button class="property-tab" type="button" role="tab" data-property-tab="layer3" aria-selected="false">Layer 3</button>
                 <button class="property-tab" type="button" role="tab" data-property-tab="layer2" aria-selected="false">Layer 2</button>
             </div>
@@ -56,7 +56,7 @@
         <div class="modal-dialog" role="dialog" aria-modal="true">
             <div class="modal-header">
                 <span id="modalTitle"></span>
-                <button id="modalCloseBtn" class="modal-close" title="Fermer">&times;</button>
+                <button id="modalCloseBtn" class="modal-close" title="Close">&times;</button>
             </div>
             <div id="modalBody" class="modal-body"></div>
             <div id="modalFooter" class="modal-footer"></div>
