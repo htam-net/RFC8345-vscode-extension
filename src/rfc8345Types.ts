@@ -59,6 +59,7 @@ export interface LinkModel {
 /** Single network layer entry inside `ietf-network:networks.network[]`. */
 export interface NetworkModel {
     'network-id': string;
+    'supporting-network'?: string[];
     node?: NodeModel[];
     'ietf-network-topology:link'?: LinkModel[];
     [key: string]: unknown;
@@ -202,6 +203,8 @@ export interface LinkDto {
 /** Lightweight summary of a network layer used to populate dependency autocomplete lists. */
 export interface NetworkSummaryDto {
     networkId: string;
+    networkTypes: NetworkTypesDto;
+    supportingNetworks: string[];
     nodes: Array<{ id: string; tps: string[] }>;
     links: Array<{ id: string }>;
 }
@@ -247,6 +250,7 @@ export interface TopologyPayload {
     networkTypes: NetworkTypesDto;
     l3TopologyAttributes?: L3TopologyAttributesDto;
     l2TopologyAttributes?: L2TopologyAttributesDto;
+    supportingNetworks: string[];
     nodes: NodeDto[];
     links: LinkDto[];
     allNetworks: NetworkSummaryDto[];

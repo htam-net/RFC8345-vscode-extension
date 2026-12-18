@@ -382,6 +382,7 @@
                 networkTypes: currentNetworkTypes,
                 l3TopologyAttributes: currentL3TopoAttrs,
                 l2TopologyAttributes: currentL2TopoAttrs,
+                supportingNetworks: currentNetworkSupportingNetworks,
                 nodes,
                 links
             };

@@ -125,6 +125,7 @@ export class Rfc8345EditorProvider implements vscode.CustomTextEditorProvider {
                         networkTypes?: NetworkTypesDto;
                         l3TopologyAttributes?: L3TopologyAttributesDto;
                         l2TopologyAttributes?: L2TopologyAttributesDto;
+                        supportingNetworks?: string[];
                         nodes: NodeDto[];
                         links: LinkDto[];
                         annotations?: AnnotationFile;

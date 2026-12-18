@@ -123,7 +123,21 @@
 
         networkIdInput.addEventListener('change', (e) => {
             const oldNetworkId = currentNetworkId;
-            currentNetworkId = e.target.value.trim() || 'network-1';
+            const nextNetworkId = e.target.value.trim() || 'network-1';
+            if (
+                allNetworks.some(
+                    (network, index) =>
+                        index !== currentNetworkIndex && network.networkId === nextNetworkId
+                )
+            ) {
+                e.target.value = oldNetworkId;
+                vscode.postMessage({
+                    type: 'notifyError',
+                    message: `Le réseau « ${nextNetworkId} » existe déjà.`
+                });
+                return;
+            }
+            currentNetworkId = nextNetworkId;
             e.target.value = currentNetworkId;
             let movedNetAnn = false;
             if (oldNetworkId !== currentNetworkId && annotationsFile?.networks?.[oldNetworkId]) {
@@ -347,9 +361,16 @@
                 currentNetworkTypes = payload.networkTypes || {};
                 currentL3TopoAttrs = payload.l3TopologyAttributes;
                 currentL2TopoAttrs = payload.l2TopologyAttributes;
+                currentNetworkSupportingNetworks = payload.supportingNetworks || [];
                 allNetworks = Array.isArray(payload.allNetworks)
                     ? payload.allNetworks
-                    : [{ networkId: currentNetworkId, nodes: [], links: [] }];
+                    : [{
+                        networkId: currentNetworkId,
+                        networkTypes: currentNetworkTypes,
+                        supportingNetworks: currentNetworkSupportingNetworks,
+                        nodes: [],
+                        links: []
+                    }];
                 if (payload.annotations) {
                     annotationsFile = payload.annotations;
                 }

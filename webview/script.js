@@ -6,7 +6,14 @@
         let currentNetworkTypes = {};
         let currentL3TopoAttrs = undefined;
         let currentL2TopoAttrs = undefined;
-        let allNetworks = [{ networkId: 'network-1', nodes: [], links: [] }];
+        let currentNetworkSupportingNetworks = [];
+        let allNetworks = [{
+            networkId: 'network-1',
+            networkTypes: {},
+            supportingNetworks: [],
+            nodes: [],
+            links: []
+        }];
         let annotationsFile = { version: 1, networks: {} };
         let selectedVlanId = '';
         let activePropertyTab = 'physical';
@@ -685,6 +692,17 @@
                 tags.length > 0 ? `L2 / L3 (${tags.join('·')})…` : 'L2 / L3…';
         }
 
+        function networkLayerLabels(networkTypes = {}) {
+            const labels = [];
+            if (networkTypes.l3UnicastTopology) {
+                labels.push('L3 (VRF)');
+            }
+            if (networkTypes.l2Topology) {
+                labels.push('L2 (VLAN)');
+            }
+            return labels;
+        }
+
         function parseCommaStrings(str) {
             const items = String(str || '')
                 .split(',')
@@ -727,10 +745,19 @@
         /** Keeps the local `allNetworks` summary in sync for dependency autocomplete lists. */
         function syncLocalNetworkSummary(nodes, links) {
             if (!allNetworks[currentNetworkIndex]) {
-                allNetworks[currentNetworkIndex] = { networkId: currentNetworkId, nodes: [], links: [] };
+                allNetworks[currentNetworkIndex] = {
+                    networkId: currentNetworkId,
+                    networkTypes: currentNetworkTypes,
+                    supportingNetworks: currentNetworkSupportingNetworks,
+                    nodes: [],
+                    links: []
+                };
             }
             allNetworks[currentNetworkIndex] = {
+                ...allNetworks[currentNetworkIndex],
                 networkId: currentNetworkId,
+                networkTypes: currentNetworkTypes,
+                supportingNetworks: currentNetworkSupportingNetworks,
                 nodes: nodes.map((n) => ({ id: n.id, tps: n.tps.map((tp) => tp.id) })),
                 links: links.map((l) => ({ id: l.id }))
             };
@@ -742,7 +769,14 @@
             allNetworks.forEach((net, idx) => {
                 const opt = document.createElement('option');
                 opt.value = String(idx);
-                opt.textContent = net.networkId || `network-${idx + 1}`;
+                const layers = networkLayerLabels(net.networkTypes);
+                opt.textContent = [
+                    net.networkId || `network-${idx + 1}`,
+                    ...(layers.length > 0 ? [layers.join(' + ')] : [])
+                ].join(' — ');
+                if (net.supportingNetworks?.length > 0) {
+                    opt.textContent += ` ← ${net.supportingNetworks.join(', ')}`;
+                }
                 if (idx === currentNetworkIndex) {
                     opt.selected = true;
                 }

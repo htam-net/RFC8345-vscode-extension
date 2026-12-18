@@ -111,7 +111,57 @@
                     'Drapeaux séparés par des virgules'
                 );
 
-                body.append(typeSec, l3Sec, l2Sec);
+                const supportingSection = document.createElement('div');
+                supportingSection.className = 'section';
+                const supportingTitle = document.createElement('div');
+                supportingTitle.className = 'section-title';
+                supportingTitle.textContent = 'Underlying networks (supporting-network)';
+                const supportingHint = document.createElement('div');
+                supportingHint.className = 'section-subtitle';
+                supportingHint.textContent =
+                    'Select the lower-layer networks that support this network.';
+                const supportingList = document.createElement('div');
+                supportingList.className = 'item-list';
+                const selectedSupportingNetworks = new Set(
+                    currentNetworkSupportingNetworks.filter((id) => id !== currentNetworkId)
+                );
+                const availableNetworks = allNetworks.filter(
+                    (network) => network.networkId !== currentNetworkId
+                );
+                if (availableNetworks.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.className = 'empty-state';
+                    empty.textContent = 'Add another network to define a supporting-network relationship.';
+                    supportingList.appendChild(empty);
+                }
+                availableNetworks.forEach((network) => {
+                    const row = document.createElement('label');
+                    row.style.display = 'flex';
+                    row.style.alignItems = 'center';
+                    row.style.gap = '8px';
+                    row.style.cursor = 'pointer';
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.checked = selectedSupportingNetworks.has(network.networkId);
+                    checkbox.style.flex = '0 0 auto';
+                    checkbox.addEventListener('change', () => {
+                        if (checkbox.checked) {
+                            selectedSupportingNetworks.add(network.networkId);
+                        } else {
+                            selectedSupportingNetworks.delete(network.networkId);
+                        }
+                    });
+                    const layerLabels = networkLayerLabels(network.networkTypes);
+                    const label = document.createElement('span');
+                    label.textContent = layerLabels.length > 0
+                        ? `${network.networkId} (${layerLabels.join(' + ')})`
+                        : network.networkId;
+                    row.append(checkbox, label);
+                    supportingList.appendChild(row);
+                });
+                supportingSection.append(supportingTitle, supportingHint, supportingList);
+
+                body.append(typeSec, l3Sec, l2Sec, supportingSection);
 
                 footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
                 footer.appendChild(
@@ -131,6 +181,7 @@
                             name: parseOptionalString(l2NameIn.value),
                             flags: parseCommaStrings(l2FlagsIn.value)
                         };
+                        currentNetworkSupportingNetworks = [...selectedSupportingNetworks];
                         updateNetworkPropsButtonLabel();
                         closeModal();
                         emitTopologyUpdate();

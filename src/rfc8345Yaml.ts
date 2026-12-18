@@ -290,9 +290,16 @@ export function parseYamlToGraph(
         networkIndex: 0,
         networkId: 'network-1',
         networkTypes: {},
+        supportingNetworks: [],
         nodes: [],
         links: [],
-        allNetworks: [{ networkId: 'network-1', nodes: [], links: [] }],
+        allNetworks: [{
+            networkId: 'network-1',
+            networkTypes: {},
+            supportingNetworks: [],
+            nodes: [],
+            links: []
+        }],
         annotations
     };
 
@@ -310,18 +317,33 @@ export function parseYamlToGraph(
         const safeIndex = Math.min(Math.max(0, requestedIndex), networks.length - 1);
         const net = networks[safeIndex];
 
-        const allNetworks: NetworkSummaryDto[] = networks.map((n, idx) => ({
-            networkId: String(n?.['network-id'] ?? `network-${idx + 1}`),
-            nodes: (n?.node ?? []).map((node) => ({
-                id: String(node['node-id']),
-                tps: (node['ietf-network-topology:termination-point'] ?? []).map((tp) =>
-                    String(tp['tp-id'])
-                )
-            })),
-            links: (n?.['ietf-network-topology:link'] ?? [])
-                .filter((l) => l && l['link-id'] !== undefined)
-                .map((l) => ({ id: String(l['link-id']) }))
-        }));
+        const allNetworks: NetworkSummaryDto[] = networks.map((n, idx) => {
+            const types = asRecord(n?.['network-types']);
+            return {
+                networkId: String(n?.['network-id'] ?? `network-${idx + 1}`),
+                networkTypes: {
+                    l3UnicastTopology: Boolean(
+                        types &&
+                            (`${L3_PREFIX}:l3-unicast-topology` in types ||
+                                'l3-unicast-topology' in types)
+                    ),
+                    l2Topology: Boolean(
+                        types &&
+                            (`${L2_PREFIX}:l2-topology` in types || 'l2-topology' in types)
+                    )
+                },
+                supportingNetworks: toStringArray(n?.['supporting-network']) ?? [],
+                nodes: (n?.node ?? []).map((node) => ({
+                    id: String(node['node-id']),
+                    tps: (node['ietf-network-topology:termination-point'] ?? []).map((tp) =>
+                        String(tp['tp-id'])
+                    )
+                })),
+                links: (n?.['ietf-network-topology:link'] ?? [])
+                    .filter((l) => l && l['link-id'] !== undefined)
+                    .map((l) => ({ id: String(l['link-id']) }))
+            };
+        });
 
         const netTypesRaw = asRecord(net['network-types']);
         const networkTypes: NetworkTypesDto = {
@@ -518,6 +540,7 @@ export function parseYamlToGraph(
             networkTypes,
             l3TopologyAttributes,
             l2TopologyAttributes,
+            supportingNetworks: toStringArray(net['supporting-network']) ?? [],
             nodes,
             links,
             allNetworks,
@@ -564,6 +587,7 @@ export function buildYamlFromGraph(
         networkTypes?: NetworkTypesDto;
         l3TopologyAttributes?: L3TopologyAttributesDto;
         l2TopologyAttributes?: L2TopologyAttributesDto;
+        supportingNetworks?: string[];
         nodes: NodeDto[];
         links: LinkDto[];
     },
@@ -576,6 +600,8 @@ export function buildYamlFromGraph(
             ? graphData.networkIndex
             : 0;
     const baseNetwork = { ...(existingNetworks[targetIndex] ?? {}) } as Record<string, unknown>;
+    const previousNetworkId = String(baseNetwork['network-id'] ?? '');
+    const nextNetworkId = graphData.networkId || 'network-1';
     delete baseNetwork['network-types'];
     delete baseNetwork[`${L3_PREFIX}:l3-topology-attributes`];
     delete baseNetwork['l3-topology-attributes'];
@@ -583,12 +609,7 @@ export function buildYamlFromGraph(
     delete baseNetwork['l2-topology-attributes'];
 
     const builtNodes: NodeModel[] = graphData.nodes.map((node) => {
-        const tpList: TerminationPointDto[] =
-            node.tps && node.tps.length > 0
-                ? node.tps
-                : [{ id: `${node.id}-tp1`, supportingTps: [] }];
-
-        const tps: TerminationPointModel[] = tpList.map((tp) => {
+        const tps: TerminationPointModel[] = (node.tps ?? []).map((tp) => {
             const tpObj: TerminationPointModel = {
                 ...(tp.extra ?? {}),
                 'tp-id': tp.id
@@ -630,7 +651,7 @@ export function buildYamlFromGraph(
         const nodeObj: NodeModel = {
             ...(node.extra ?? {}),
             'node-id': node.id,
-            'ietf-network-topology:termination-point': tps
+            ...(tps.length > 0 ? { 'ietf-network-topology:termination-point': tps } : {})
         };
 
         if (node.supportingNodes && node.supportingNodes.length > 0) {
@@ -757,6 +778,12 @@ export function buildYamlFromGraph(
         node: builtNodes,
         'ietf-network-topology:link': builtLinks
     };
+    if (graphData.supportingNetworks !== undefined) {
+        delete updatedNetwork['supporting-network'];
+        if (graphData.supportingNetworks.length > 0) {
+            updatedNetwork['supporting-network'] = graphData.supportingNetworks;
+        }
+    }
 
     const l3Topo = graphData.l3TopologyAttributes
         ? cleanRecord({
@@ -778,6 +805,57 @@ export function buildYamlFromGraph(
         : undefined;
     if (l2Topo) {
         updatedNetwork[`${L2_PREFIX}:l2-topology-attributes`] = l2Topo;
+    }
+
+    if (previousNetworkId && previousNetworkId !== nextNetworkId) {
+        const replaceNetworkRefs = <T extends { 'network-ref': string }>(
+            refs: T[] | undefined
+        ): T[] | undefined =>
+            refs?.map((ref) =>
+                ref['network-ref'] === previousNetworkId
+                    ? { ...ref, 'network-ref': nextNetworkId }
+                    : ref
+            );
+        existingNetworks.forEach((network, index) => {
+            if (index === targetIndex) {
+                return;
+            }
+            const otherNetwork = { ...network };
+            const supportingNetworks = otherNetwork['supporting-network'];
+            if (supportingNetworks) {
+                otherNetwork['supporting-network'] = supportingNetworks.map((networkRef) =>
+                    networkRef === previousNetworkId ? nextNetworkId : networkRef
+                );
+            }
+            if (otherNetwork.node) {
+                otherNetwork.node = otherNetwork.node.map((node) => {
+                    const updatedNode = { ...node };
+                    updatedNode['supporting-node'] = replaceNetworkRefs(
+                        updatedNode['supporting-node']
+                    );
+                    const terminationPoints =
+                        updatedNode['ietf-network-topology:termination-point'];
+                    if (terminationPoints) {
+                        updatedNode['ietf-network-topology:termination-point'] =
+                            terminationPoints.map((tp) => ({
+                                ...tp,
+                                'supporting-termination-point': replaceNetworkRefs(
+                                    tp['supporting-termination-point']
+                                )
+                            }));
+                    }
+                    return updatedNode;
+                });
+            }
+            const links = otherNetwork['ietf-network-topology:link'];
+            if (links) {
+                otherNetwork['ietf-network-topology:link'] = links.map((link) => ({
+                    ...link,
+                    'supporting-link': replaceNetworkRefs(link['supporting-link'])
+                }));
+            }
+            existingNetworks[index] = otherNetwork;
+        });
     }
 
     if (existingNetworks.length === 0) {

@@ -22,6 +22,14 @@ and select the corresponding object.
 Use the graph toolbar to zoom in or out, center the graph in view, or arrange
 the nodes in the default layout.
 
+## Multiple network layers
+
+Create separate network entries for each VRF or VLAN, then select a network
+from the network list to edit its topology. Use **L2 / L3…** to set its RFC
+8346/RFC 8944 network type and attributes. In the same dialog, select its
+underlying networks to create RFC 8345 `supporting-network` relationships.
+Network types and supporting layers are shown in the network list.
+
 ## Interfaces and links
 
 New nodes are created without termination points, so an initial topology can
