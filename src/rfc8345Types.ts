@@ -217,6 +217,8 @@ export interface NodeAnnotation {
     icon?: NodeIconId;
     labelPosition?: NodeLabelPosition;
     position?: { x: number; y: number };
+    size?: { width: number; height: number };
+    terminationPointPositions?: Record<string, { x: number; y: number }>;
 }
 
 /** Visual overrides for a single link stored outside the RFC YAML file. */

@@ -89,11 +89,60 @@ export function normalizeAnnotationFile(raw: unknown): AnnotationFile {
                     }
                 }
                 if (
+                    nObj.size &&
+                    typeof nObj.size === 'object' &&
+                    !Array.isArray(nObj.size)
+                ) {
+                    const size = nObj.size as Record<string, unknown>;
+                    if (
+                        typeof size.width === 'number' &&
+                        Number.isFinite(size.width) &&
+                        size.width >= 120 &&
+                        typeof size.height === 'number' &&
+                        Number.isFinite(size.height) &&
+                        size.height >= 80
+                    ) {
+                        entry.size = { width: size.width, height: size.height };
+                    }
+                }
+                if (
+                    nObj.terminationPointPositions &&
+                    typeof nObj.terminationPointPositions === 'object' &&
+                    !Array.isArray(nObj.terminationPointPositions)
+                ) {
+                    const positions: Record<string, { x: number; y: number }> = {};
+                    for (const [tpId, rawPosition] of Object.entries(
+                        nObj.terminationPointPositions as Record<string, unknown>
+                    )) {
+                        if (
+                            !rawPosition ||
+                            typeof rawPosition !== 'object' ||
+                            Array.isArray(rawPosition)
+                        ) {
+                            continue;
+                        }
+                        const position = rawPosition as Record<string, unknown>;
+                        if (
+                            typeof position.x === 'number' &&
+                            Number.isFinite(position.x) &&
+                            typeof position.y === 'number' &&
+                            Number.isFinite(position.y)
+                        ) {
+                            positions[tpId] = { x: position.x, y: position.y };
+                        }
+                    }
+                    if (Object.keys(positions).length > 0) {
+                        entry.terminationPointPositions = positions;
+                    }
+                }
+                if (
                     entry.color ||
                     entry.shape ||
                     entry.icon ||
                     entry.labelPosition ||
-                    entry.position
+                    entry.position ||
+                    entry.size ||
+                    entry.terminationPointPositions
                 ) {
                     nodesOut[nodeId] = entry;
                 }

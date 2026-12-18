@@ -26,6 +26,7 @@
             <button id="networkPropsBtn" class="secondary" title="Type réseau et attributs RFC 8346 / 8944">L2 / L3…</button>
         </div>
         <button id="addNodeBtn">+ Nœud (node-id)</button>
+        <button id="addTerminationPointBtn">+ Interface (TP)</button>
         <button id="linkSelectedBtn">+ Lien entre 2 nœuds sélectionnés</button>
         <button id="editSelectedNodesBtn" class="secondary">Attributs nœuds sélectionnés…</button>
         <button id="editSelectedNodesAppearanceBtn" class="secondary">Apparence nœuds sélectionnés…</button>
@@ -33,7 +34,7 @@
         <button id="layoutBtn" class="secondary">Réorganiser</button>
     </div>
     <div class="hint">
-    Astuce : sélectionnez un nœud ou un lien pour modifier ses propriétés dans le panneau <strong>Physique / Layer 3 / Layer 2</strong>. <strong>Ctrl/Cmd + clic</strong> ou la sélection par cadre permettent de sélectionner plusieurs nœuds pour les actions groupées. Le sélecteur VLAN met en évidence les nœuds et liens dont un point de terminaison porte le <code>port-vlan-id</code> choisi. <strong>Clic droit</strong> pour accéder aux actions avancées.
+    Astuce : sélectionnez un nœud ou un lien pour modifier ses propriétés dans le panneau <strong>Physique / Layer 3 / Layer 2</strong>. Déplacez un nœud en le faisant glisser, ou réorganisez ses interfaces (TP) en les faisant glisser à l’intérieur du nœud. <strong>Ctrl/Cmd + clic</strong> ou la sélection par cadre permettent de sélectionner plusieurs nœuds pour les actions groupées. Le sélecteur VLAN met en évidence les nœuds et liens dont un point de terminaison porte le <code>port-vlan-id</code> choisi. <strong>Clic droit</strong> pour accéder aux actions avancées.
     </div>
     <div id="errorBanner" class="error-banner"></div>
     <div class="graph-workspace">

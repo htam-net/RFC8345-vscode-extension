@@ -10,6 +10,11 @@
         let annotationsFile = { version: 1, networks: {} };
         let selectedVlanId = '';
         let activePropertyTab = 'physical';
+        const terminationPointElementIds = new Map();
+        const topologyNodeLabelElementIds = new Map();
+        const terminationPointDragBounds = new Map();
+        const topologyNodeDragOrigins = new Map();
+        let nextTerminationPointElementId = 0;
 
         const cyContainer = document.getElementById('cy');
         const networkSelect = document.getElementById('networkSelect');
@@ -49,13 +54,59 @@
                         'text-halign': 'data(labelHalign)',
                         'text-margin-x': 'data(labelMarginX)',
                         'text-margin-y': 'data(labelMarginY)',
-                        'shape': 'roundrectangle',
+                        'shape': 'rectangle',
+                        'z-index-compare': 'manual',
+                        'z-index': 3,
                         'width': 'label',
                         'height': 'label',
                         'padding': '12px',
                         'font-size': '12px',
                         'text-wrap': 'wrap',
                         'text-max-width': '160px'
+                    }
+                },
+                {
+                    selector: 'node.topology-node',
+                    style: {
+                        'width': 'data(nodeWidth)',
+                        'height': 'data(nodeHeight)',
+                        'padding': 0,
+                        'shape': 'rectangle',
+                        'z-index': 1
+                    }
+                },
+                {
+                    selector: 'node.termination-point',
+                    style: {
+                        'background-color': '#263744',
+                        'border-color': '#718896',
+                        'border-width': 1,
+                        'color': '#f3f6f8',
+                        'font-size': 9,
+                        'height': 'label',
+                        'padding': '5px',
+                        'shape': 'rectangle',
+                        'text-max-width': 100,
+                        'text-wrap': 'wrap',
+                        'width': 'label',
+                        'z-index': 3
+                    }
+                },
+                {
+                    selector: 'node.topology-node-label',
+                    style: {
+                        'background-opacity': 0,
+                        'border-width': 0,
+                        'color': '#ffffff',
+                        'events': 'no',
+                        'font-size': 12,
+                        'height': 'label',
+                        'padding': 0,
+                        'shape': 'rectangle',
+                        'text-wrap': 'wrap',
+                        'text-max-width': 160,
+                        'width': 'label',
+                        'z-index': 4
                     }
                 },
                 {
@@ -87,8 +138,6 @@
                         'background-clip': 'none',
                         'background-width': '100%',
                         'background-height': '100%',
-                        'width': 48,
-                        'height': 48,
                         'padding': 0,
                         'border-width': 0
                     }
@@ -117,7 +166,9 @@
                 {
                     selector: 'edge',
                     style: {
+                        'z-index-compare': 'manual',
                         'width': 2.5,
+                        'z-index': 2,
                         'line-color': '#4ec9b0',
                         'curve-style': 'bezier',
                         'label': 'data(label)',
@@ -128,42 +179,6 @@
                         'text-background-padding': '2px',
                         'text-wrap': 'wrap',
                         'text-max-width': '160px'
-                    }
-                },
-                {
-                    selector: 'edge[sourceTpLabel]',
-                    style: {
-                        'source-label': 'data(sourceTpLabel)',
-                        'source-text-offset': 'data(sourceTpLabelOffset)',
-                        'source-text-rotation': 'none',
-                        'font-size': 9,
-                        'color': '#f3f6f8',
-                        'text-background-color': '#263744',
-                        'text-background-opacity': 0.95,
-                        'text-background-shape': 'round-rectangle',
-                        'text-background-padding': '3px',
-                        'text-border-color': '#718896',
-                        'text-border-width': 1,
-                        'text-border-opacity': 1,
-                        'text-wrap': 'none'
-                    }
-                },
-                {
-                    selector: 'edge[targetTpLabel]',
-                    style: {
-                        'target-label': 'data(targetTpLabel)',
-                        'target-text-offset': 'data(targetTpLabelOffset)',
-                        'target-text-rotation': 'none',
-                        'font-size': 9,
-                        'color': '#f3f6f8',
-                        'text-background-color': '#263744',
-                        'text-background-opacity': 0.95,
-                        'text-background-shape': 'round-rectangle',
-                        'text-background-padding': '3px',
-                        'text-border-color': '#718896',
-                        'text-border-width': 1,
-                        'text-border-opacity': 1,
-                        'text-wrap': 'none'
                     }
                 },
                 {
@@ -207,8 +222,7 @@
                     selector: 'edge.vlan-member',
                     style: {
                         'line-color': '#ffd166',
-                        'width': 4,
-                        'z-index': 10
+                        'width': 4
                     }
                 },
                 {
@@ -222,7 +236,7 @@
         });
 
         let modifierClickSelection = null;
-        cy.on('tapstart', 'node', (evt) => {
+        cy.on('tapstart', 'node.topology-node', (evt) => {
             const originalEvent = evt.originalEvent;
             if (originalEvent?.ctrlKey || originalEvent?.metaKey) {
                 modifierClickSelection = {
@@ -233,7 +247,7 @@
                 modifierClickSelection = null;
             }
         });
-        cy.on('tap', 'node', (evt) => {
+        cy.on('tap', 'node.topology-node', (evt) => {
             const node = evt.target;
             const originalEvent = evt.originalEvent;
             if (
@@ -250,7 +264,7 @@
         });
 
         let lastObjectTap;
-        cy.on('tap', 'node, edge', (evt) => {
+        cy.on('tap', 'node.topology-node, edge', (evt) => {
             const element = evt.target;
             const objectType = element.isNode() ? 'node' : 'link';
             const objectId = element.id();
@@ -294,6 +308,348 @@
             });
         }
 
+        function terminationPointKey(nodeId, tpId) {
+            return JSON.stringify([nodeId, tpId]);
+        }
+
+        function terminationPointElementId(nodeId, tpId) {
+            return terminationPointElementIds.get(terminationPointKey(nodeId, tpId)) || nodeId;
+        }
+
+        function allocateInternalNodeElementId(reservedIds) {
+            let id;
+            do {
+                id = `__rfc8345_internal_${nextTerminationPointElementId++}`;
+            } while (
+                reservedIds.has(id) ||
+                cy.getElementById(id).length > 0 ||
+                [...terminationPointElementIds.values()].includes(id) ||
+                [...topologyNodeLabelElementIds.values()].includes(id)
+            );
+            return id;
+        }
+
+        function defaultNodeSize(nodeId, tps) {
+            const minimum = nodeMinimumSize(nodeId, tps);
+            return {
+                width: Math.max(180, minimum.width),
+                height: Math.max(100, minimum.height)
+            };
+        }
+
+        function nodeMinimumSize(nodeId, tps) {
+            const columns = Math.min(2, Math.max(1, tps.length));
+            const rows = Math.ceil(tps.length / columns);
+            const tpWidths = tps.map((tp) =>
+                Math.min(
+                    100,
+                    Math.max(45, getTerminationPointLabel(nodeId, tp.id).length * 5 + 14)
+                )
+            );
+            const rowWidths = [];
+            tpWidths.forEach((width, index) => {
+                const row = Math.floor(index / columns);
+                rowWidths[row] = (rowWidths[row] ?? 12) + width + (index % columns === 1 ? 8 : 0);
+            });
+            return {
+                width: Math.max(120, ...rowWidths),
+                height: Math.max(80, rows * 30 + 40)
+            };
+        }
+
+        function topologyNodeSize(node) {
+            return {
+                width: Number(node.data('nodeWidth')) || 180,
+                height: Number(node.data('nodeHeight')) || 100
+            };
+        }
+
+        function topologyNodeVisualOffsets(nodeId) {
+            const offsets = new Map();
+            const node = cy.getElementById(nodeId);
+            if (node.length === 0) {
+                return offsets;
+            }
+            const center = node.position();
+            cy.nodes('.termination-point, .topology-node-label').filter(
+                (child) => child.data('nodeId') === nodeId
+            ).forEach((child) => {
+                const position = child.position();
+                offsets.set(child.id(), {
+                    x: position.x - center.x,
+                    y: position.y - center.y
+                });
+            });
+            return offsets;
+        }
+
+        function syncTopologyNodeVisuals(nodeId, offsets = topologyNodeVisualOffsets(nodeId), clampTps = false) {
+            const node = cy.getElementById(nodeId);
+            if (node.length === 0) {
+                return;
+            }
+            const center = node.position();
+            const { width, height } = topologyNodeSize(node);
+            const labelId = topologyNodeLabelElementIds.get(nodeId);
+            if (labelId) {
+                const labelLayout = getNodeLabelLayout(getNodeAnnotation(nodeId).labelPosition);
+                const labelOffset = {
+                    x: labelLayout.halign === 'left'
+                        ? -width / 2
+                        : labelLayout.halign === 'right'
+                          ? width / 2
+                          : 0,
+                    y: labelLayout.valign === 'top'
+                        ? -height / 2 - 22
+                        : labelLayout.valign === 'bottom'
+                          ? height / 2 + 22
+                          : 0
+                };
+                cy.getElementById(labelId).position({
+                    x: center.x + labelOffset.x,
+                    y: center.y + labelOffset.y
+                });
+            }
+            cy.nodes('.termination-point').filter(
+                (tpNode) => tpNode.data('nodeId') === nodeId
+            ).forEach((tpNode) => {
+                const offset = offsets.get(tpNode.id()) ?? { x: 0, y: height / 2 - 20 };
+                const halfWidth = tpNode.outerWidth() / 2 + 4;
+                const halfHeight = tpNode.outerHeight() / 2 + 4;
+                const minX = -width / 2 + halfWidth;
+                const maxX = width / 2 - halfWidth;
+                const minY = -height / 2 + halfHeight;
+                const maxY = height / 2 - halfHeight;
+                tpNode.position({
+                    x: center.x + (clampTps && minX <= maxX
+                        ? Math.max(minX, Math.min(maxX, offset.x))
+                        : offset.x),
+                    y: center.y + (clampTps && minY <= maxY
+                        ? Math.max(minY, Math.min(maxY, offset.y))
+                        : offset.y)
+                });
+            });
+        }
+
+        function createTerminationPointElement(nodeId, tp, reservedIds = new Set(), position) {
+            const key = terminationPointKey(nodeId, tp.id);
+            let id = terminationPointElementIds.get(key);
+            if (!id) {
+                id = allocateInternalNodeElementId(reservedIds);
+                terminationPointElementIds.set(key, id);
+            }
+            return {
+                group: 'nodes',
+                classes: 'termination-point',
+                data: {
+                    id,
+                    nodeId,
+                    tpId: tp.id,
+                    label: getTerminationPointLabel(nodeId, tp.id)
+                },
+                ...(position ? { position: { x: position.x, y: position.y } } : {}),
+                selectable: true,
+                grabbable: true,
+                locked: false
+            };
+        }
+
+        function createTopologyNodeElements(nodeData, position, reservedIds = new Set()) {
+            const nodeId = nodeData.id;
+            const tps = normalizeNodeTps(nodeId, nodeData.tps);
+            const labelElementId = allocateInternalNodeElementId(reservedIds);
+            topologyNodeLabelElementIds.set(nodeId, labelElementId);
+            const elements = [
+                {
+                    group: 'nodes',
+                    classes: 'topology-node',
+                    data: {
+                        ...nodeData,
+                        id: nodeId,
+                        tps,
+                        label: ''
+                    },
+                    ...(position ? { position: { x: position.x, y: position.y } } : {})
+                }
+            ];
+            elements.push({
+                group: 'nodes',
+                classes: 'topology-node-label',
+                data: {
+                    id: labelElementId,
+                    nodeId,
+                    label: computeNodeLabel(nodeId)
+                },
+                ...(position
+                    ? { position: { x: position.x, y: position.y - 28 } }
+                    : {}),
+                selectable: false,
+                grabbable: false,
+                locked: false
+            });
+            const size = nodeData.size ?? defaultNodeSize(nodeId, tps);
+            const nodePosition = position ?? { x: 0, y: 0 };
+            const nodeWidth = nodeData.nodeWidth ?? size.width;
+            const nodeHeight = nodeData.nodeHeight ?? size.height;
+            elements[0].data.nodeWidth = nodeWidth;
+            elements[0].data.nodeHeight = nodeHeight;
+            const tpPositions = nodeData.terminationPointPositions ?? {};
+            const columns = Math.min(2, Math.max(1, tps.length));
+            const rows = Math.ceil(tps.length / columns);
+            tps.forEach((tp, index) => {
+                const row = Math.floor(index / columns);
+                const column = index % columns;
+                const offset = tpPositions[tp.id] ?? {
+                    x: columns === 1 ? 0 : (column - (columns - 1) / 2) * (nodeWidth / columns),
+                    y: nodeHeight / 2 - 20 - (rows - 1 - row) * 30
+                };
+                elements.push(createTerminationPointElement(nodeId, tp, reservedIds, {
+                    x: nodePosition.x + offset.x,
+                    y: nodePosition.y + offset.y
+                }));
+            });
+            return elements;
+        }
+
+        function createLinkElement(linkData) {
+            return {
+                group: 'edges',
+                data: {
+                    ...linkData,
+                    source:
+                        linkData.sourceNode && linkData.sourceTp
+                            ? terminationPointElementId(linkData.sourceNode, linkData.sourceTp)
+                            : linkData.sourceNode,
+                    target:
+                        linkData.targetNode && linkData.targetTp
+                            ? terminationPointElementId(linkData.targetNode, linkData.targetTp)
+                            : linkData.targetNode,
+                    label: computeEdgeLabel(linkData.id)
+                }
+            };
+        }
+
+        function removeTerminationPointElements(nodeId, tpIds) {
+            tpIds.forEach((tpId) => {
+                const key = terminationPointKey(nodeId, tpId);
+                const elementId = terminationPointElementIds.get(key);
+                if (elementId) {
+                    cy.getElementById(elementId).remove();
+                    terminationPointElementIds.delete(key);
+                }
+            });
+        }
+
+        function removeTopologyNodeLabelElement(nodeId) {
+            const elementId = topologyNodeLabelElementIds.get(nodeId);
+            if (elementId) {
+                cy.getElementById(elementId).remove();
+                topologyNodeLabelElementIds.delete(nodeId);
+            }
+        }
+
+        function removeTopologyNodeVisualChildren(nodeId, tps) {
+            removeTerminationPointElements(nodeId, tps.map((tp) => tp.id));
+            removeTopologyNodeLabelElement(nodeId);
+        }
+
+        function linkDataFromEdge(edge) {
+            return {
+                id: edge.id(),
+                sourceNode: edge.data('sourceNode'),
+                targetNode: edge.data('targetNode'),
+                sourceTp: edge.data('sourceTp') ?? '',
+                targetTp: edge.data('targetTp') ?? '',
+                supportingLinks: [...(edge.data('supportingLinks') || [])],
+                l3Attributes: edge.data('l3Attributes'),
+                l2Attributes: edge.data('l2Attributes'),
+                extra: edge.data('extra'),
+                hasDependencies: edge.data('hasDependencies')
+            };
+        }
+
+        function syncTerminationPointElements(nodeId, oldTps, newTps, renameMap) {
+            const node = cy.getElementById(nodeId);
+            const position = node.position();
+            const oldAnnotation = getNodeAnnotation(nodeId);
+            const currentSize = topologyNodeSize(node);
+            const minimumSize = nodeMinimumSize(nodeId, newTps);
+            const nextSize = {
+                width: Math.max(currentSize.width, minimumSize.width),
+                height: Math.max(currentSize.height, minimumSize.height)
+            };
+            node.data('nodeWidth', nextSize.width);
+            node.data('nodeHeight', nextSize.height);
+            const savedPositions = { ...(oldAnnotation.terminationPointPositions ?? {}) };
+            oldTps.forEach((tp) => {
+                const elementId = terminationPointElementIds.get(
+                    terminationPointKey(nodeId, tp.id)
+                );
+                const tpNode = elementId ? cy.getElementById(elementId) : cy.collection();
+                if (tpNode.length > 0) {
+                    const tpPosition = tpNode.position();
+                    savedPositions[tp.id] = {
+                        x: tpPosition.x - position.x,
+                        y: tpPosition.y - position.y
+                    };
+                }
+            });
+            const affectedEdges = cy
+                .edges()
+                .filter(
+                    (edge) =>
+                        edge.data('sourceNode') === nodeId ||
+                        edge.data('targetNode') === nodeId
+                )
+                .map(linkDataFromEdge);
+
+            removeTerminationPointElements(nodeId, oldTps.map((tp) => tp.id));
+            const nextPositions = {};
+            const nodeSize = nextSize;
+            const columns = Math.min(2, Math.max(1, newTps.length));
+            const rows = Math.ceil(newTps.length / columns);
+            newTps.forEach((tp, index) => {
+                const row = Math.floor(index / columns);
+                const column = index % columns;
+                const renamedFrom = [...renameMap.entries()].find(
+                    ([, newTpId]) => newTpId === tp.id
+                )?.[0];
+                const savedPosition = savedPositions[renamedFrom ?? tp.id];
+                const offset = isValidNodePosition(savedPosition)
+                    ? savedPosition
+                    : {
+                          x: columns === 1
+                              ? 0
+                              : (column - (columns - 1) / 2) * (nodeSize.width / columns),
+                          y: nodeSize.height / 2 - 20 - (rows - 1 - row) * 30
+                      };
+                nextPositions[tp.id] = offset;
+                const tpPosition = {
+                    x: position.x + offset.x,
+                    y: position.y + offset.y
+                };
+                cy.add(createTerminationPointElement(nodeId, tp, new Set(), tpPosition));
+            });
+            setNodeAnnotation(nodeId, {
+                ...oldAnnotation,
+                size: nextSize,
+                terminationPointPositions: nextPositions
+            });
+            syncTopologyNodeVisuals(nodeId, topologyNodeVisualOffsets(nodeId), true);
+            emitAnnotationsUpdate();
+
+            affectedEdges.forEach((link) => {
+                if (link.sourceNode === nodeId && renameMap.has(link.sourceTp)) {
+                    link.sourceTp = renameMap.get(link.sourceTp);
+                }
+                if (link.targetNode === nodeId && renameMap.has(link.targetTp)) {
+                    link.targetTp = renameMap.get(link.targetTp);
+                }
+                cy.getElementById(link.id).remove();
+                cy.add(createLinkElement(link));
+            });
+        }
+
         function hasNonEmptyAttrs(obj) {
             if (!obj || typeof obj !== 'object') {
                 return false;
@@ -309,32 +665,12 @@
             });
         }
 
-        function computeNodeLabel(id, l2Attrs, l3Attrs, tps) {
-            const tags = [];
-            const hasL2 =
-                hasNonEmptyAttrs(l2Attrs) ||
-                (Array.isArray(tps) && tps.some((tp) => hasNonEmptyAttrs(tp.l2Attributes)));
-            const hasL3 =
-                hasNonEmptyAttrs(l3Attrs) ||
-                (Array.isArray(tps) && tps.some((tp) => hasNonEmptyAttrs(tp.l3Attributes)));
-            if (hasL2) {
-                tags.push('L2');
-            }
-            if (hasL3) {
-                tags.push('L3');
-            }
-            return tags.length > 0 ? `${id}\n[${tags.join('·')}]` : id;
+        function computeNodeLabel(id) {
+            return id;
         }
 
-        function computeEdgeLabel(id, l2Attrs, l3Attrs) {
-            const tags = [];
-            if (hasNonEmptyAttrs(l2Attrs)) {
-                tags.push('L2');
-            }
-            if (hasNonEmptyAttrs(l3Attrs)) {
-                tags.push('L3');
-            }
-            return tags.length > 0 ? `${id}\n[${tags.join('·')}]` : id;
+        function computeEdgeLabel(id) {
+            return id;
         }
 
         function updateNetworkPropsButtonLabel() {
@@ -443,34 +779,18 @@
             return membership ? `${tpId} · ${membership}` : tpId;
         }
 
-        function refreshLinkTerminationPointLabels() {
-            cy.edges().forEach((edge) => {
-                const sourceLabel = getTerminationPointLabel(
-                    edge.data('source'),
-                    edge.data('sourceTp')
+        function refreshTerminationPointLabels() {
+            cy.nodes('.termination-point').forEach((tpNode) => {
+                tpNode.data(
+                    'label',
+                    getTerminationPointLabel(tpNode.data('nodeId'), tpNode.data('tpId'))
                 );
-                const targetLabel = getTerminationPointLabel(
-                    edge.data('target'),
-                    edge.data('targetTp')
-                );
-                if (sourceLabel) {
-                    edge.data('sourceTpLabel', sourceLabel);
-                    edge.data('sourceTpLabelOffset', Math.min(sourceLabel.length * 2.6 + 8, 80));
-                } else {
-                    edge.removeData('sourceTpLabel sourceTpLabelOffset');
-                }
-                if (targetLabel) {
-                    edge.data('targetTpLabel', targetLabel);
-                    edge.data('targetTpLabelOffset', Math.min(targetLabel.length * 2.6 + 8, 80));
-                } else {
-                    edge.removeData('targetTpLabel targetTpLabelOffset');
-                }
             });
         }
 
         function renderVlanSelect() {
             const vlanIds = new Set();
-            cy.nodes().forEach((node) => {
+            cy.nodes('.topology-node').forEach((node) => {
                 const tps = Array.isArray(node.data('tps')) ? node.data('tps') : [];
                 tps.forEach((tp) => {
                     const vlanId = getTpVlanId(tp);
@@ -509,8 +829,8 @@
 
         function linkHasVlanPort(edge, vlanId) {
             const endpoints = [
-                { nodeId: edge.data('source'), tpId: edge.data('sourceTp') },
-                { nodeId: edge.data('target'), tpId: edge.data('targetTp') }
+                { nodeId: edge.data('sourceNode'), tpId: edge.data('sourceTp') },
+                { nodeId: edge.data('targetNode'), tpId: edge.data('targetTp') }
             ];
             return endpoints.some(({ nodeId, tpId }) => {
                 const node = cy.getElementById(nodeId);
@@ -530,8 +850,15 @@
                 return;
             }
 
-            cy.nodes().forEach((node) => {
+            cy.nodes('.topology-node').forEach((node) => {
                 node.addClass(nodeHasVlan(node, selectedVlanId) ? 'vlan-member' : 'vlan-dim');
+            });
+            cy.nodes('.termination-point').forEach((tpNode) => {
+                const node = cy.getElementById(tpNode.data('nodeId'));
+                const tp = normalizeNodeTps(node.id(), node.data('tps')).find(
+                    (item) => item.id === tpNode.data('tpId')
+                );
+                tpNode.addClass(tp && getTpVlanId(tp) === selectedVlanId ? 'vlan-member' : 'vlan-dim');
             });
             cy.edges().forEach((edge) => {
                 edge.addClass(linkHasVlanPort(edge, selectedVlanId) ? 'vlan-member' : 'vlan-dim');
@@ -601,6 +928,29 @@
             if (isValidNodePosition(position)) {
                 cleaned.position = { x: position.x, y: position.y };
             }
+            const size = ann.size ?? getNodeAnnotation(nodeId).size;
+            if (
+                size &&
+                Number.isFinite(size.width) &&
+                size.width >= 120 &&
+                Number.isFinite(size.height) &&
+                size.height >= 80
+            ) {
+                cleaned.size = { width: size.width, height: size.height };
+            }
+            const tpPositions =
+                ann.terminationPointPositions ??
+                getNodeAnnotation(nodeId).terminationPointPositions;
+            if (tpPositions && Object.keys(tpPositions).length > 0) {
+                cleaned.terminationPointPositions = Object.fromEntries(
+                    Object.entries(tpPositions).filter(([, tpPosition]) =>
+                        isValidNodePosition(tpPosition)
+                    )
+                );
+                if (Object.keys(cleaned.terminationPointPositions).length === 0) {
+                    delete cleaned.terminationPointPositions;
+                }
+            }
             if (Object.keys(cleaned).length > 0) {
                 netAnn.nodes[nodeId] = cleaned;
             } else {
@@ -657,12 +1007,28 @@
             if (!netAnn) {
                 return;
             }
-            const nodeIds = new Set(cy.nodes().map((n) => n.id()));
+            const nodeIds = new Set(cy.nodes('.topology-node').map((n) => n.id()));
             const linkIds = new Set(cy.edges().map((e) => e.id()));
             if (netAnn.nodes) {
                 for (const id of Object.keys(netAnn.nodes)) {
                     if (!nodeIds.has(id)) {
                         delete netAnn.nodes[id];
+                        continue;
+                    }
+                    const node = cy.getElementById(id);
+                    const tpIds = new Set(
+                        normalizeNodeTps(id, node.data('tps')).map((tp) => tp.id)
+                    );
+                    const positions = netAnn.nodes[id].terminationPointPositions;
+                    if (positions) {
+                        for (const tpId of Object.keys(positions)) {
+                            if (!tpIds.has(tpId)) {
+                                delete positions[tpId];
+                            }
+                        }
+                        if (Object.keys(positions).length === 0) {
+                            delete netAnn.nodes[id].terminationPointPositions;
+                        }
                     }
                 }
             }
@@ -677,10 +1043,20 @@
 
         /** Applies stored visual overrides from `annotationsFile` onto Cytoscape elements. */
         function applyAnnotationsToGraph() {
-            cy.nodes().forEach((n) => {
+            cy.nodes('.topology-node').forEach((n) => {
                 const ann = getNodeAnnotation(n.id());
+                const defaultSize = defaultNodeSize(
+                    n.id(),
+                    normalizeNodeTps(n.id(), n.data('tps'))
+                );
+                n.data('nodeWidth', ann.size?.width ?? defaultSize.width);
+                n.data('nodeHeight', ann.size?.height ?? defaultSize.height);
                 setOrRemoveData(n, 'customColor', ann.color);
-                setOrRemoveData(n, 'customShape', ann.shape);
+                setOrRemoveData(
+                    n,
+                    'customShape',
+                    ann.shape === 'roundrectangle' ? 'rectangle' : ann.shape
+                );
                 setOrRemoveData(n, 'customIcon', ann.icon);
                 setOrRemoveData(n, 'iconImage', getNodeIconDataUri(ann.icon));
                 const labelLayout = getNodeLabelLayout(ann.labelPosition);
@@ -688,6 +1064,14 @@
                 n.data('labelHalign', labelLayout.halign);
                 n.data('labelMarginX', labelLayout.marginX);
                 n.data('labelMarginY', labelLayout.marginY);
+                const labelNode = cy.getElementById(topologyNodeLabelElementIds.get(n.id()));
+                if (labelNode.length > 0) {
+                    labelNode.data('labelValign', labelLayout.valign);
+                    labelNode.data('labelHalign', labelLayout.halign);
+                    labelNode.data('labelMarginX', labelLayout.marginX);
+                    labelNode.data('labelMarginY', labelLayout.marginY);
+                }
+                syncTopologyNodeVisuals(n.id(), undefined, true);
             });
             cy.edges().forEach((e) => {
                 const ann = getLinkAnnotation(e.id());
@@ -699,12 +1083,30 @@
         }
 
         function applyNodePositionsFromAnnotations() {
-            cy.nodes().forEach((node) => {
+            cy.nodes('.topology-node').forEach((node) => {
                 const position = getNodeAnnotation(node.id()).position;
                 if (isValidNodePosition(position)) {
                     node.position({ x: position.x, y: position.y });
                 }
             });
+            const nodePositions = new Map(
+                cy.nodes('.topology-node').map((node) => [node.id(), { ...node.position() }])
+            );
+            cy.nodes('.termination-point').forEach((tpNode) => {
+                const nodeId = tpNode.data('nodeId');
+                const tpPosition =
+                    getNodeAnnotation(nodeId).terminationPointPositions?.[tpNode.data('tpId')];
+                const nodePosition = nodePositions.get(nodeId);
+                if (isValidNodePosition(tpPosition) && nodePosition) {
+                    tpNode.position({
+                        x: nodePosition.x + tpPosition.x,
+                        y: nodePosition.y + tpPosition.y
+                    });
+                }
+            });
+            cy.nodes('.topology-node').forEach((node) =>
+                syncTopologyNodeVisuals(node.id())
+            );
         }
 
         /** Sends the current annotation state to the extension host to save `.annote.json`. */
@@ -717,7 +1119,7 @@
 
         function saveNodePositions() {
             let changed = false;
-            cy.nodes().forEach((node) => {
+            cy.nodes('.topology-node').forEach((node) => {
                 const position = node.position();
                 const existing = getNodeAnnotation(node.id()).position;
                 if (
@@ -737,14 +1139,80 @@
             }
         }
 
+        function saveTerminationPointPositions() {
+            let changed = false;
+            cy.nodes('.topology-node').forEach((node) => {
+                const position = node.position();
+                const oldAnnotation = getNodeAnnotation(node.id());
+                const positions = {};
+                normalizeNodeTps(node.id(), node.data('tps')).forEach((tp) => {
+                    const tpNodeId = terminationPointElementIds.get(
+                        terminationPointKey(node.id(), tp.id)
+                    );
+                    const tpNode = tpNodeId ? cy.getElementById(tpNodeId) : cy.collection();
+                    if (tpNode.length > 0) {
+                        const tpPosition = tpNode.position();
+                        positions[tp.id] = {
+                            x: tpPosition.x - position.x,
+                            y: tpPosition.y - position.y
+                        };
+                    }
+                });
+                if (JSON.stringify(positions) !== JSON.stringify(oldAnnotation.terminationPointPositions ?? {})) {
+                    setNodeAnnotation(node.id(), {
+                        ...oldAnnotation,
+                        terminationPointPositions: positions
+                    });
+                    changed = true;
+                }
+            });
+            if (changed) {
+                emitAnnotationsUpdate();
+            }
+        }
+
+        function saveMovedTerminationPoint(tpNode) {
+            const nodeId = tpNode.data('nodeId');
+            const node = cy.getElementById(nodeId);
+            if (node.length === 0) {
+                return;
+            }
+            const annotation = getNodeAnnotation(nodeId);
+            const positions = { ...(annotation.terminationPointPositions ?? {}) };
+            const nodePosition = node.position();
+            const tpPosition = tpNode.position();
+            positions[tpNode.data('tpId')] = {
+                x: tpPosition.x - nodePosition.x,
+                y: tpPosition.y - nodePosition.y
+            };
+            setNodeAnnotation(nodeId, {
+                ...annotation,
+                terminationPointPositions: positions
+            });
+            saveNodePositions();
+            emitAnnotationsUpdate();
+        }
+
+        function saveNodeSize(node) {
+            const size = topologyNodeSize(node);
+            setNodeAnnotation(node.id(), {
+                ...getNodeAnnotation(node.id()),
+                size
+            });
+            emitAnnotationsUpdate();
+        }
+
         /**
          * Serializes the current Cytoscape graph back to the extension host so the YAML file
          * (and optionally `.annote.json`) is updated immediately.
          */
         function emitTopologyUpdate(includeAnnotations = false) {
             renderVlanSelect();
-            refreshLinkTerminationPointLabels();
-            const nodes = cy.nodes().map((n) => {
+            refreshTerminationPointLabels();
+            if (topologyNodesOverlap()) {
+                runLayout();
+            }
+            const nodes = cy.nodes('.topology-node').map((n) => {
                 const tps = normalizeNodeTps(n.id(), n.data('tps'));
                 const supportingNodes = Array.isArray(n.data('supportingNodes'))
                     ? n.data('supportingNodes')
@@ -761,8 +1229,8 @@
 
             const links = cy.edges().map((e) => ({
                 id: e.id(),
-                source: e.data('source'),
-                target: e.data('target'),
+                source: e.data('sourceNode'),
+                target: e.data('targetNode'),
                 sourceTp: e.data('sourceTp') ?? '',
                 targetTp: e.data('targetTp') ?? '',
                 supportingLinks: Array.isArray(e.data('supportingLinks'))
@@ -795,12 +1263,125 @@
         }
 
         function runLayout() {
-            cy.layout({ name: 'cose', animate: true, animationDuration: 250 }).run();
+            const nodes = cy.nodes('.topology-node');
+            if (nodes.length === 0) {
+                return;
+            }
+            const columns = Math.ceil(Math.sqrt(nodes.length));
+            const cellWidth =
+                Math.max(...nodes.map((node) => topologyNodeSize(node).width)) + 80;
+            const cellHeight =
+                Math.max(...nodes.map((node) => topologyNodeSize(node).height)) + 80;
+            nodes.forEach((node, index) => {
+                const offsets = topologyNodeVisualOffsets(node.id());
+                node.position({
+                    x: (index % columns) * cellWidth,
+                    y: Math.floor(index / columns) * cellHeight
+                });
+                syncTopologyNodeVisuals(node.id(), offsets);
+            });
+            saveNodePositions();
+            saveTerminationPointPositions();
         }
 
-        cy.on('free', 'node', saveNodePositions);
-        cy.on('layoutstop', saveNodePositions);
+        function topologyNodesOverlap() {
+            const nodes = cy.nodes('.topology-node');
+            const boxes = nodes.map((node) =>
+                node.boundingBox({ includeLabels: true, includeOverlays: false })
+            );
+            return boxes.some((box, index) =>
+                boxes.slice(index + 1).some(
+                    (other) =>
+                        box.x1 < other.x2 + 12 &&
+                        box.x2 + 12 > other.x1 &&
+                        box.y1 < other.y2 + 12 &&
+                        box.y2 + 12 > other.y1
+                )
+            );
+        }
 
+        cy.on('grab', 'node.termination-point', (event) => {
+            const tpNode = event.target;
+            const nodeId = tpNode.data('nodeId');
+            const node = cy.getElementById(nodeId);
+            if (node.length > 0) {
+                const position = node.position();
+                const size = topologyNodeSize(node);
+                terminationPointDragBounds.set(
+                    tpNode.id(),
+                    {
+                        x1: position.x - size.width / 2,
+                        x2: position.x + size.width / 2,
+                        y1: position.y - size.height / 2,
+                        y2: position.y + size.height / 2,
+                        nodeId,
+                        size,
+                        offsets: topologyNodeVisualOffsets(nodeId)
+                    }
+                );
+            }
+        });
+        cy.on('grab', 'node.topology-node', (event) => {
+            const node = event.target;
+            topologyNodeDragOrigins.set(node.id(), topologyNodeVisualOffsets(node.id()));
+        });
+        cy.on('drag', 'node.topology-node', (event) => {
+            const node = event.target;
+            const offsets = topologyNodeDragOrigins.get(node.id());
+            if (offsets) {
+                syncTopologyNodeVisuals(node.id(), offsets);
+            }
+        });
+        cy.on('drag', 'node.termination-point', (event) => {
+            const tpNode = event.target;
+            const bounds = terminationPointDragBounds.get(tpNode.id());
+            if (!bounds) {
+                return;
+            }
+            const node = cy.getElementById(bounds.nodeId);
+            if (node.length === 0) {
+                return;
+            }
+            const halfWidth = tpNode.outerWidth() / 2;
+            const halfHeight = tpNode.outerHeight() / 2;
+            const portPosition = tpNode.position();
+            const minX = Math.min(bounds.x1, portPosition.x - halfWidth - 4);
+            const maxX = Math.max(bounds.x2, portPosition.x + halfWidth + 4);
+            const minY = Math.min(bounds.y1, portPosition.y - halfHeight - 4);
+            const maxY = Math.max(bounds.y2, portPosition.y + halfHeight + 4);
+            const width = Math.max(120, maxX - minX);
+            const height = Math.max(80, maxY - minY);
+            node.data('nodeWidth', width);
+            node.data('nodeHeight', height);
+            node.position({ x: (minX + maxX) / 2, y: (minY + maxY) / 2 });
+            if (
+                width !== bounds.size.width ||
+                height !== bounds.size.height ||
+                node.position('x') !== (bounds.x1 + bounds.x2) / 2 ||
+                node.position('y') !== (bounds.y1 + bounds.y2) / 2
+            ) {
+                syncTopologyNodeVisuals(bounds.nodeId, bounds.offsets);
+                tpNode.position(portPosition);
+            }
+        });
+        cy.on('free', 'node.topology-node', saveNodePositions);
+        cy.on('free', 'node.topology-node', (event) => {
+            topologyNodeDragOrigins.delete(event.target.id());
+        });
+        cy.on('free', 'node.termination-point', (event) => {
+            const drag = terminationPointDragBounds.get(event.target.id());
+            terminationPointDragBounds.delete(event.target.id());
+            const node = drag ? cy.getElementById(drag.nodeId) : cy.collection();
+            if (
+                node.length > 0 &&
+                (topologyNodeSize(node).width !== drag.size.width ||
+                    topologyNodeSize(node).height !== drag.size.height)
+            ) {
+                saveNodePositions();
+                saveNodeSize(node);
+            }
+            saveMovedTerminationPoint(event.target);
+        });
         // --- Context Menu ---
         /** Closes and clears the floating right-click context menu. */
         function hideContextMenu() {
@@ -841,7 +1422,7 @@
             contextMenu.style.top = `${Math.max(4, top)}px`;
         }
 
-        cy.on('cxttap', 'node', (evt) => {
+        cy.on('cxttap', 'node.topology-node', (evt) => {
             const node = evt.target;
             cy.elements().unselect();
             node.select();
@@ -857,6 +1438,10 @@
                 addMenuItem(
                     'Supprimer le nœud',
                     () => {
+                        removeTopologyNodeVisualChildren(
+                            node.id(),
+                            normalizeNodeTps(node.id(), node.data('tps'))
+                        );
                         node.remove();
                         pruneNetworkAnnotations();
                         emitTopologyUpdate(true);
@@ -981,48 +1566,50 @@
             const l2Attributes = oldNode.data('l2Attributes');
             const extra = oldNode.data('extra');
 
-            const connectedEdges = oldNode.connectedEdges().map((e) => ({
-                id: e.id(),
-                source: e.data('source') === oldId ? newId : e.data('source'),
-                target: e.data('target') === oldId ? newId : e.data('target'),
-                sourceTp: e.data('sourceTp') ?? '',
-                targetTp: e.data('targetTp') ?? '',
-                supportingLinks: [...(e.data('supportingLinks') || [])],
-                l3Attributes: e.data('l3Attributes'),
-                l2Attributes: e.data('l2Attributes'),
-                extra: e.data('extra')
-            }));
+            const connectedEdges = cy
+                .edges()
+                .filter(
+                    (e) => e.data('sourceNode') === oldId || e.data('targetNode') === oldId
+                )
+                .map((e) => ({
+                    id: e.id(),
+                    sourceNode: e.data('sourceNode') === oldId ? newId : e.data('sourceNode'),
+                    targetNode: e.data('targetNode') === oldId ? newId : e.data('targetNode'),
+                    sourceTp: e.data('sourceTp') ?? '',
+                    targetTp: e.data('targetTp') ?? '',
+                    supportingLinks: [...(e.data('supportingLinks') || [])],
+                    l3Attributes: e.data('l3Attributes'),
+                    l2Attributes: e.data('l2Attributes'),
+                    extra: e.data('extra')
+                }));
 
+            removeTopologyNodeVisualChildren(oldId, tps);
             oldNode.remove();
 
-            cy.add({
-                group: 'nodes',
-                position: pos,
-                data: {
-                    id: newId,
-                    label: computeNodeLabel(newId, l2Attributes, l3Attributes, tps),
-                    tps,
-                    supportingNodes,
-                    l3Attributes,
-                    l2Attributes,
-                    extra,
-                    hasDependencies: computeNodeHasDeps(tps, supportingNodes)
-                }
-            });
+            cy.add(
+                createTopologyNodeElements(
+                    {
+                        id: newId,
+                        tps,
+                        supportingNodes,
+                        l3Attributes,
+                        l2Attributes,
+                        extra,
+                        hasDependencies: computeNodeHasDeps(tps, supportingNodes)
+                    },
+                    pos
+                )
+            );
 
             connectedEdges.forEach((edgeData) => {
-                cy.add({
-                    group: 'edges',
-                    data: {
-                        ...edgeData,
-                        label: computeEdgeLabel(edgeData.id, edgeData.l2Attributes, edgeData.l3Attributes),
-                        hasDependencies: edgeData.supportingLinks.length > 0
-                    }
-                });
+                cy.add(createLinkElement({
+                    ...edgeData,
+                    hasDependencies: edgeData.supportingLinks.length > 0
+                }));
             });
 
             // Update any intra-network supporting-node / supporting-termination-point references
-            cy.nodes().forEach((n) => {
+            cy.nodes('.topology-node').forEach((n) => {
                 let changed = false;
                 const snList = (n.data('supportingNodes') || []).map((sn) => {
                     if (sn.networkRef === currentNetworkId && sn.nodeRef === oldId) {
@@ -1049,6 +1636,7 @@
             });
 
             const annMoved = moveNodeAnnotation(oldId, newId);
+            applyNodePositionsFromAnnotations();
             applyAnnotationsToGraph();
             cy.getElementById(newId).select();
             emitTopologyUpdate(annMoved);
@@ -1069,8 +1657,8 @@
             const data = {
                 id: newId,
                 label: computeEdgeLabel(newId, l2Attributes, l3Attributes),
-                source: oldEdge.data('source'),
-                target: oldEdge.data('target'),
+                sourceNode: oldEdge.data('sourceNode'),
+                targetNode: oldEdge.data('targetNode'),
                 sourceTp: oldEdge.data('sourceTp') ?? '',
                 targetTp: oldEdge.data('targetTp') ?? '',
                 supportingLinks: [...(oldEdge.data('supportingLinks') || [])],
@@ -1080,13 +1668,10 @@
             };
 
             oldEdge.remove();
-            cy.add({
-                group: 'edges',
-                data: {
-                    ...data,
-                    hasDependencies: data.supportingLinks.length > 0
-                }
-            });
+            cy.add(createLinkElement({
+                ...data,
+                hasDependencies: data.supportingLinks.length > 0
+            }));
 
             // Update any intra-network supporting-link references
             cy.edges().forEach((e) => {
@@ -1198,8 +1783,7 @@
         ];
 
         const NODE_SHAPES = [
-            { value: '', label: 'Par défaut (rectangle arrondi)' },
-            { value: 'roundrectangle', label: 'Rectangle arrondi' },
+            { value: '', label: 'Par défaut (rectangle)' },
             { value: 'rectangle', label: 'Rectangle' },
             { value: 'ellipse', label: 'Cercle / Ellipse' },
             { value: 'diamond', label: 'Losange' },
@@ -1461,7 +2045,7 @@
         }
 
         function getSelectedNodesForBulkAction() {
-            const selectedNodes = cy.nodes(':selected');
+            const selectedNodes = cy.nodes('.topology-node:selected');
             if (selectedNodes.length === 0) {
                 vscode.postMessage({
                     type: 'notifyError',
@@ -1674,10 +2258,8 @@
                                 nextL2[field.property] = value;
                             }
                         });
-                        const tps = normalizeNodeTps(node.id(), node.data('tps'));
                         node.data('l3Attributes', nextL3);
                         node.data('l2Attributes', nextL2);
-                        node.data('label', computeNodeLabel(node.id(), nextL2, nextL3, tps));
                     });
                     closeModal();
                     emitTopologyUpdate();
@@ -2091,7 +2673,11 @@
 
                 const renderConnectedLinks = () => {
                     linksList.innerHTML = '';
-                    const connected = node.connectedEdges();
+                    const connected = cy.edges().filter(
+                        (edge) =>
+                            edge.data('sourceNode') === nodeId ||
+                            edge.data('targetNode') === nodeId
+                    );
                     if (connected.length === 0) {
                         const empty = document.createElement('div');
                         empty.className = 'empty-state';
@@ -2105,7 +2691,7 @@
                         const info = document.createElement('span');
                         const srcTp = edge.data('sourceTp') ? ` (${edge.data('sourceTp')})` : '';
                         const dstTp = edge.data('targetTp') ? ` (${edge.data('targetTp')})` : '';
-                        info.textContent = `${edge.id()} : ${edge.data('source')}${srcTp} ↔ ${edge.data('target')}${dstTp}`;
+                        info.textContent = `${edge.id()} : ${edge.data('sourceNode')}${srcTp} ↔ ${edge.data('targetNode')}${dstTp}`;
                         const actions = document.createElement('div');
                         actions.className = 'item-actions';
                         const editBtn = makeButton('Gérer…', 'secondary small', () => {
@@ -2134,35 +2720,31 @@
                 footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
                 footer.appendChild(
                     makeButton('Enregistrer', '', () => {
+                        const oldTps = normalizeNodeTps(nodeId, node.data('tps'));
+                        const removedInUseTp = oldTps.find(
+                            (tp) =>
+                                !draftTps.some((draftTp) => draftTp.id === tp.id) &&
+                                !tpRenameMap.has(tp.id) &&
+                                cy.edges().some(
+                                    (edge) =>
+                                        (edge.data('sourceNode') === nodeId &&
+                                            edge.data('sourceTp') === tp.id) ||
+                                        (edge.data('targetNode') === nodeId &&
+                                            edge.data('targetTp') === tp.id)
+                                )
+                        );
+                        if (removedInUseTp) {
+                            tpErr.textContent =
+                                `L’interface « ${removedInUseTp.id} » est utilisée par un lien et ne peut pas être supprimée.`;
+                            tpErr.classList.add('visible');
+                            return;
+                        }
+
                         node.data('supportingNodes', draftSupportingNodes);
                         node.data('tps', draftTps);
                         node.data('hasDependencies', computeNodeHasDeps(draftTps, draftSupportingNodes));
-                        node.data(
-                            'label',
-                            computeNodeLabel(
-                                nodeId,
-                                node.data('l2Attributes'),
-                                node.data('l3Attributes'),
-                                draftTps
-                            )
-                        );
 
-                        if (tpRenameMap.size > 0) {
-                            node.connectedEdges().forEach((edge) => {
-                                if (edge.data('source') === nodeId) {
-                                    const oldTp = edge.data('sourceTp');
-                                    if (tpRenameMap.has(oldTp)) {
-                                        edge.data('sourceTp', tpRenameMap.get(oldTp));
-                                    }
-                                }
-                                if (edge.data('target') === nodeId) {
-                                    const oldTp = edge.data('targetTp');
-                                    if (tpRenameMap.has(oldTp)) {
-                                        edge.data('targetTp', tpRenameMap.get(oldTp));
-                                    }
-                                }
-                            });
-                        }
+                        syncTerminationPointElements(nodeId, oldTps, draftTps, tpRenameMap);
 
                         closeModal();
                         applyAnnotationsToGraph();
@@ -2181,8 +2763,8 @@
             }
 
             let draftSupportingLinks = JSON.parse(JSON.stringify(edge.data('supportingLinks') || []));
-            let draftSource = edge.data('source');
-            let draftTarget = edge.data('target');
+            let draftSource = edge.data('sourceNode');
+            let draftTarget = edge.data('targetNode');
             let draftSourceTp = edge.data('sourceTp') ?? '';
             let draftTargetTp = edge.data('targetTp') ?? '';
 
@@ -2200,8 +2782,10 @@
                 const epTitle = document.createElement('div');
                 epTitle.className = 'section-title';
                 epTitle.textContent = 'Extrémités du lien (source / destination)';
+                const endpointError = document.createElement('div');
+                endpointError.className = 'inline-error';
 
-                const nodeIds = cy.nodes().map((n) => n.id());
+                const nodeIds = cy.nodes('.topology-node').map((n) => n.id());
 
                 const fillNodeSelect = (sel, currentVal) => {
                     sel.innerHTML = '';
@@ -2266,7 +2850,7 @@
                 });
                 dstRow.append(dstLabel, dstNodeSel, dstTpInput);
 
-                epSection.append(epTitle, srcRow, dstRow);
+                epSection.append(epTitle, srcRow, dstRow, endpointError);
 
                 // Section 2: supporting-link
                 const slSection = document.createElement('div');
@@ -2356,34 +2940,46 @@
                 footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
                 footer.appendChild(
                     makeButton('Enregistrer', '', () => {
+                        const sourceNode = cy.getElementById(draftSource);
+                        const targetNode = cy.getElementById(draftTarget);
+                        const sourceTpExists =
+                            sourceNode.length > 0 &&
+                            (!draftSourceTp ||
+                                normalizeNodeTps(draftSource, sourceNode.data('tps')).some(
+                                    (tp) => tp.id === draftSourceTp
+                                ));
+                        const targetTpExists =
+                            targetNode.length > 0 &&
+                            (!draftTargetTp ||
+                                normalizeNodeTps(draftTarget, targetNode.data('tps')).some(
+                                    (tp) => tp.id === draftTargetTp
+                                ));
+                        if (!sourceTpExists || !targetTpExists) {
+                            endpointError.textContent =
+                                'Chaque interface indiquée doit exister sur son nœud.';
+                            endpointError.classList.add('visible');
+                            return;
+                        }
+
                         const endpointsChanged =
-                            draftSource !== edge.data('source') ||
-                            draftTarget !== edge.data('target');
+                            draftSource !== edge.data('sourceNode') ||
+                            draftTarget !== edge.data('targetNode') ||
+                            draftSourceTp !== edge.data('sourceTp') ||
+                            draftTargetTp !== edge.data('targetTp');
 
                         if (endpointsChanged) {
-                            const extra = edge.data('extra');
-                            const l3Attributes = edge.data('l3Attributes');
-                            const l2Attributes = edge.data('l2Attributes');
+                            const link = linkDataFromEdge(edge);
                             edge.remove();
-                            cy.add({
-                                group: 'edges',
-                                data: {
-                                    id: edgeId,
-                                    label: computeEdgeLabel(edgeId, l2Attributes, l3Attributes),
-                                    source: draftSource,
-                                    target: draftTarget,
-                                    sourceTp: draftSourceTp,
-                                    targetTp: draftTargetTp,
-                                    supportingLinks: draftSupportingLinks,
-                                    l3Attributes,
-                                    l2Attributes,
-                                    extra,
-                                    hasDependencies: draftSupportingLinks.length > 0
-                                }
-                            });
+                            cy.add(createLinkElement({
+                                ...link,
+                                sourceNode: draftSource,
+                                targetNode: draftTarget,
+                                sourceTp: draftSourceTp,
+                                targetTp: draftTargetTp,
+                                supportingLinks: draftSupportingLinks,
+                                hasDependencies: draftSupportingLinks.length > 0
+                            }));
                         } else {
-                            edge.data('sourceTp', draftSourceTp);
-                            edge.data('targetTp', draftTargetTp);
                             edge.data('supportingLinks', draftSupportingLinks);
                             edge.data('hasDependencies', draftSupportingLinks.length > 0);
                         }
@@ -2830,7 +3426,6 @@
                         node.data('l3Attributes', nextL3Node);
                         node.data('l2Attributes', nextL2Node);
                         node.data('tps', draftTps);
-                        node.data('label', computeNodeLabel(nodeId, nextL2Node, nextL3Node, draftTps));
 
                         closeModal();
                         emitTopologyUpdate();
@@ -2996,17 +3591,167 @@
             const attrs = { ...(node.data(category) || {}) };
             attrs[property] = value;
             node.data(category, attrs);
-            const tps = normalizeNodeTps(node.id(), node.data('tps'));
-            node.data(
-                'label',
-                computeNodeLabel(
-                    node.id(),
-                    category === 'l2Attributes' ? attrs : node.data('l2Attributes'),
-                    category === 'l3Attributes' ? attrs : node.data('l3Attributes'),
-                    tps
-                )
-            );
             emitTopologyUpdate();
+        }
+
+        function updateTerminationPointProperty(node, tpId, category, property, value) {
+            const tps = normalizeNodeTps(node.id(), node.data('tps')).map((tp) => {
+                if (tp.id !== tpId) {
+                    return tp;
+                }
+                return {
+                    ...tp,
+                    [category]: {
+                        ...(tp[category] || {}),
+                        [property]: value
+                    }
+                };
+            });
+            node.data('tps', tps);
+            emitTopologyUpdate();
+        }
+
+        function renderNodeTerminationPointProperties(node, layer, selectedTpId) {
+            const tps = normalizeNodeTps(node.id(), node.data('tps')).filter(
+                (tp) => !selectedTpId || tp.id === selectedTpId
+            );
+            if (tps.length === 0) {
+                return;
+            }
+
+            const heading = document.createElement('div');
+            heading.className = 'section-title';
+            heading.textContent = `Interfaces (termination-point) — Layer ${layer}`;
+            propertiesContent.appendChild(heading);
+
+            tps.forEach((tp) => {
+                const section = document.createElement('div');
+                section.className = 'section';
+                const title = document.createElement('div');
+                title.className = 'section-subtitle';
+                title.textContent = `tp-id : ${tp.id}`;
+                section.appendChild(title);
+
+                if (layer === 3) {
+                    const attrs = tp.l3Attributes || {};
+                    addPropertyTextField(
+                        section,
+                        'ip-address :',
+                        (attrs.ipAddress || []).join(', '),
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l3Attributes',
+                                'ipAddress',
+                                parseCommaStrings(value)
+                            ),
+                        'Adresses séparées par des virgules'
+                    );
+                    addPropertyTextField(
+                        section,
+                        'unnumbered-id :',
+                        attrs.unnumberedId === undefined ? '' : String(attrs.unnumberedId),
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l3Attributes',
+                                'unnumberedId',
+                                parseOptionalNumber(value)
+                            ),
+                        'Identifiant numérique',
+                        'number'
+                    );
+                    addPropertyTextField(
+                        section,
+                        'interface-name :',
+                        attrs.interfaceName,
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l3Attributes',
+                                'interfaceName',
+                                parseOptionalString(value)
+                            ),
+                        'Nom de l’interface'
+                    );
+                } else {
+                    const attrs = tp.l2Attributes || {};
+                    addPropertyTextField(
+                        section,
+                        'interface-name :',
+                        attrs.interfaceName,
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l2Attributes',
+                                'interfaceName',
+                                parseOptionalString(value)
+                            ),
+                        'Nom de l’interface'
+                    );
+                    addPropertyTextField(
+                        section,
+                        'mac-address :',
+                        attrs.macAddress,
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l2Attributes',
+                                'macAddress',
+                                parseOptionalString(value)
+                            ),
+                        'Adresse MAC'
+                    );
+                    addPropertyTextField(
+                        section,
+                        'port-number :',
+                        (attrs.portNumber || []).join(', '),
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l2Attributes',
+                                'portNumber',
+                                parseCommaNumbers(value)
+                            ),
+                        'Nombres séparés par des virgules'
+                    );
+                    addPropertyTextField(
+                        section,
+                        'unnumbered-id :',
+                        (attrs.unnumberedId || []).join(', '),
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l2Attributes',
+                                'unnumberedId',
+                                parseCommaNumbers(value)
+                            ),
+                        'Identifiants séparés par des virgules'
+                    );
+                    addPropertyTextField(
+                        section,
+                        'encapsulation-type :',
+                        attrs.encapsulationType,
+                        (value) =>
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l2Attributes',
+                                'encapsulationType',
+                                parseOptionalString(value)
+                            ),
+                        'Type d’encapsulation'
+                    );
+                }
+                propertiesContent.appendChild(section);
+            });
         }
 
         function updateLinkProperty(edge, category, property, value) {
@@ -3047,11 +3792,21 @@
 
             const element = selected[0];
             const isNode = element.isNode();
-            const objectType = isNode ? 'Nœud' : 'Lien';
-            const objectId = element.id();
+            const isTerminationPoint = element.hasClass('termination-point');
+            const node = isTerminationPoint
+                ? cy.getElementById(element.data('nodeId'))
+                : element;
+            const tpId = isTerminationPoint ? element.data('tpId') : undefined;
+            const objectType = isTerminationPoint ? 'Interface' : isNode ? 'Nœud' : 'Lien';
+            const objectId = isTerminationPoint ? tpId : element.id();
             propertiesHeading.textContent = `${objectType} : ${objectId}`;
 
             if (activePropertyTab === 'physical') {
+                if (isTerminationPoint) {
+                    addPropertyInfo(propertiesContent, 'tp-id :', tpId);
+                    addPropertyInfo(propertiesContent, 'Nœud :', node.id());
+                    return;
+                }
                 addPropertyTextField(
                     propertiesContent,
                     isNode ? 'node-id :' : 'link-id :',
@@ -3103,12 +3858,12 @@
                     addPropertyInfo(
                         propertiesContent,
                         'source / source-tp :',
-                        `${element.data('source')} / ${element.data('sourceTp') || '—'}`
+                        `${element.data('sourceNode')} / ${element.data('sourceTp') || '—'}`
                     );
                     addPropertyInfo(
                         propertiesContent,
                         'destination / dest-tp :',
-                        `${element.data('target')} / ${element.data('targetTp') || '—'}`
+                        `${element.data('targetNode')} / ${element.data('targetTp') || '—'}`
                     );
                     addPropertyInfo(
                         propertiesContent,
@@ -3127,6 +3882,10 @@
             }
 
             if (activePropertyTab === 'layer3') {
+                if (isTerminationPoint) {
+                    renderNodeTerminationPointProperties(node, 3, tpId);
+                    return;
+                }
                 if (isNode) {
                     const attrs = element.data('l3Attributes') || {};
                     addPropertyTextField(propertiesContent, 'name :', attrs.name, (value) =>
@@ -3153,6 +3912,7 @@
                             openNodeL2L3Modal(objectId)
                         )
                     );
+                    renderNodeTerminationPointProperties(element, 3);
                 } else {
                     const attrs = element.data('l3Attributes') || {};
                     addPropertyTextField(propertiesContent, 'name :', attrs.name, (value) =>
@@ -3186,6 +3946,11 @@
                 return;
             }
 
+            if (isTerminationPoint) {
+                renderNodeTerminationPointProperties(node, 2, tpId);
+                return;
+            }
+
             if (isNode) {
                 const attrs = element.data('l2Attributes') || {};
                 const fields = [
@@ -3214,6 +3979,7 @@
                         openNodeL2L3Modal(objectId)
                     )
                 );
+                renderNodeTerminationPointProperties(element, 2);
                 return;
             }
 
@@ -3288,7 +4054,121 @@
                 renderPropertiesPanel();
             });
         });
-        cy.on('select unselect remove', 'node, edge', renderPropertiesPanel);
+        cy.on(
+            'select unselect remove',
+            'node.topology-node, node.termination-point, edge',
+            renderPropertiesPanel
+        );
+
+        function openCreateLinkModal(sourceNode, targetNode) {
+            const sourceId = sourceNode.id();
+            const targetId = targetNode.id();
+            const sourceTps = normalizeNodeTps(sourceId, sourceNode.data('tps'));
+            const targetTps = normalizeNodeTps(targetId, targetNode.data('tps'));
+
+            let linkIndex = cy.edges().length + 1;
+            let suggestedLinkId = `link-${sourceId}-to-${targetId}-${linkIndex}`;
+            while (cy.getElementById(suggestedLinkId).length > 0) {
+                linkIndex++;
+                suggestedLinkId = `link-${sourceId}-to-${targetId}-${linkIndex}`;
+            }
+
+            openModal(`Créer un lien entre « ${sourceId} » et « ${targetId} »`, (body, footer) => {
+                const linkIdRow = document.createElement('div');
+                linkIdRow.className = 'field-row';
+                const linkIdLabel = document.createElement('label');
+                linkIdLabel.textContent = 'link-id :';
+                const linkIdInput = document.createElement('input');
+                linkIdInput.type = 'text';
+                linkIdInput.value = suggestedLinkId;
+                linkIdRow.append(linkIdLabel, linkIdInput);
+
+                const makeTpSelect = (tps) => {
+                    const select = document.createElement('select');
+                    const placeholder = document.createElement('option');
+                    placeholder.value = '';
+                    placeholder.textContent = '— Choisir une interface —';
+                    placeholder.selected = true;
+                    select.appendChild(placeholder);
+                    tps.forEach((tp) => {
+                        const option = document.createElement('option');
+                        option.value = tp.id;
+                        option.textContent = tp.id;
+                        select.appendChild(option);
+                    });
+                    return select;
+                };
+
+                const sourceRow = document.createElement('div');
+                sourceRow.className = 'field-row';
+                const sourceLabel = document.createElement('label');
+                sourceLabel.textContent = `Interface source (${sourceId}) :`;
+                const sourceSelect = makeTpSelect(sourceTps);
+                sourceRow.append(sourceLabel, sourceSelect);
+
+                const targetRow = document.createElement('div');
+                targetRow.className = 'field-row';
+                const targetLabel = document.createElement('label');
+                targetLabel.textContent = `Interface destination (${targetId}) :`;
+                const targetSelect = makeTpSelect(targetTps);
+                targetRow.append(targetLabel, targetSelect);
+
+                const error = document.createElement('div');
+                error.className = 'inline-error';
+                body.append(linkIdRow, sourceRow, targetRow, error);
+
+                const submit = () => {
+                    const linkId = linkIdInput.value.trim();
+                    if (!linkId || !sourceSelect.value || !targetSelect.value) {
+                        error.textContent =
+                            'Renseignez le link-id et choisissez une interface à chaque extrémité.';
+                        error.classList.add('visible');
+                        return;
+                    }
+                    if (cy.getElementById(linkId).length > 0) {
+                        error.textContent = `L’identifiant de lien « ${linkId} » existe déjà.`;
+                        error.classList.add('visible');
+                        return;
+                    }
+
+                    const currentSource = cy.getElementById(sourceId);
+                    const currentTarget = cy.getElementById(targetId);
+                    const sourceHasTp =
+                        currentSource.length > 0 &&
+                        normalizeNodeTps(sourceId, currentSource.data('tps')).some(
+                            (tp) => tp.id === sourceSelect.value
+                        );
+                    const targetHasTp =
+                        currentTarget.length > 0 &&
+                        normalizeNodeTps(targetId, currentTarget.data('tps')).some(
+                            (tp) => tp.id === targetSelect.value
+                        );
+                    if (!sourceHasTp || !targetHasTp) {
+                        error.textContent =
+                            'Une des interfaces sélectionnées n’existe plus sur son nœud.';
+                        error.classList.add('visible');
+                        return;
+                    }
+
+                    cy.add(createLinkElement({
+                        id: linkId,
+                        sourceNode: sourceId,
+                        targetNode: targetId,
+                        sourceTp: sourceSelect.value,
+                        targetTp: targetSelect.value,
+                        supportingLinks: [],
+                        hasDependencies: false
+                    }));
+                    closeModal();
+                    emitTopologyUpdate();
+                };
+
+                footer.append(
+                    makeButton('Annuler', 'secondary', closeModal),
+                    makeButton('Créer le lien', '', submit)
+                );
+            });
+        }
 
         // --- Toolbar Actions ---
         networkPropsBtn.addEventListener('click', openNetworkPropsModal);
@@ -3315,7 +4195,7 @@
         });
 
         document.getElementById('addNodeBtn').addEventListener('click', () => {
-            let idx = cy.nodes().length + 1;
+            let idx = cy.nodes('.topology-node').length + 1;
             let nodeId = `node-${idx}`;
             while (cy.getElementById(nodeId).length > 0) {
                 idx++;
@@ -3323,23 +4203,114 @@
             }
 
             const defaultTps = [{ id: `${nodeId}-tp1`, supportingTps: [] }];
-            cy.add({
-                group: 'nodes',
-                data: {
+            const existingNodes = cy.nodes('.topology-node');
+            const position =
+                existingNodes.length > 0
+                    ? {
+                          x: Math.max(...existingNodes.map((node) => node.position('x'))) + 240,
+                          y: existingNodes[0].position('y')
+                      }
+                    : { x: 0, y: 0 };
+            cy.add(
+                createTopologyNodeElements(
+                    {
                     id: nodeId,
-                    label: nodeId,
                     tps: defaultTps,
                     supportingNodes: [],
                     hasDependencies: false
-                }
-            });
+                    },
+                    position,
+                    new Set(cy.elements().map((element) => element.id()))
+                )
+            );
             applyAnnotationsToGraph();
             runLayout();
             emitTopologyUpdate();
         });
 
+        document.getElementById('addTerminationPointBtn').addEventListener('click', () => {
+            const selectedNodes = cy.nodes('.topology-node:selected');
+            if (selectedNodes.length !== 1) {
+                vscode.postMessage({
+                    type: 'notifyError',
+                    message: 'Sélectionnez exactement 1 nœud pour lui ajouter une interface (TP).'
+                });
+                return;
+            }
+
+            const node = selectedNodes[0];
+            const nodeId = node.id();
+            const tps = normalizeNodeTps(nodeId, node.data('tps'));
+            let nextIndex = tps.length + 1;
+            let suggestedTpId = `${nodeId}-tp${nextIndex}`;
+            while (tps.some((tp) => tp.id === suggestedTpId)) {
+                nextIndex++;
+                suggestedTpId = `${nodeId}-tp${nextIndex}`;
+            }
+
+            openModal(`Ajouter une interface au nœud « ${nodeId} »`, (body, footer) => {
+                const row = document.createElement('div');
+                row.className = 'field-row';
+                const label = document.createElement('label');
+                label.textContent = 'Identifiant de l’interface (tp-id) :';
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.value = suggestedTpId;
+
+                const error = document.createElement('div');
+                error.className = 'inline-error';
+                row.append(label, input);
+                body.append(row, error);
+
+                const submit = () => {
+                    const tpId = input.value.trim();
+                    if (!tpId) {
+                        error.textContent = 'Le tp-id ne peut pas être vide.';
+                        error.classList.add('visible');
+                        return;
+                    }
+
+                    const currentNode = cy.getElementById(nodeId);
+                    if (currentNode.length === 0) {
+                        closeModal();
+                        vscode.postMessage({
+                            type: 'notifyError',
+                            message: `Le nœud « ${nodeId} » n’existe plus.`
+                        });
+                        return;
+                    }
+
+                    const currentTps = normalizeNodeTps(nodeId, currentNode.data('tps'));
+                    if (currentTps.some((tp) => tp.id === tpId)) {
+                        error.textContent = `Le tp-id « ${tpId} » existe déjà sur ce nœud.`;
+                        error.classList.add('visible');
+                        return;
+                    }
+
+                    const oldTps = [...currentTps];
+                    currentTps.push({ id: tpId, supportingTps: [] });
+                    currentNode.data('tps', currentTps);
+                    syncTerminationPointElements(nodeId, oldTps, currentTps, new Map());
+                    closeModal();
+                    emitTopologyUpdate();
+                };
+
+                input.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        submit();
+                    }
+                });
+                footer.append(
+                    makeButton('Annuler', 'secondary', closeModal),
+                    makeButton('Ajouter', '', submit)
+                );
+                setTimeout(() => input.focus(), 0);
+            });
+        });
+
         document.getElementById('linkSelectedBtn').addEventListener('click', () => {
-            const selectedNodes = cy.nodes(':selected');
+            const selectedNodes = cy.nodes('.topology-node:selected');
             if (selectedNodes.length !== 2) {
                 vscode.postMessage({
                     type: 'notifyError',
@@ -3348,34 +4319,7 @@
                 return;
             }
 
-            const srcNode = selectedNodes[0];
-            const dstNode = selectedNodes[1];
-            const src = srcNode.id();
-            const dst = dstNode.id();
-            const srcTps = normalizeNodeTps(src, srcNode.data('tps'));
-            const dstTps = normalizeNodeTps(dst, dstNode.data('tps'));
-
-            let idx = cy.edges().length + 1;
-            let linkId = `link-${src}-to-${dst}-${idx}`;
-            while (cy.getElementById(linkId).length > 0) {
-                idx++;
-                linkId = `link-${src}-to-${dst}-${idx}`;
-            }
-
-            cy.add({
-                group: 'edges',
-                data: {
-                    id: linkId,
-                    source: src,
-                    target: dst,
-                    sourceTp: srcTps[0]?.id ?? `${src}-tp1`,
-                    targetTp: dstTps[0]?.id ?? `${dst}-tp1`,
-                    supportingLinks: [],
-                    hasDependencies: false,
-                    label: linkId
-                }
-            });
-            emitTopologyUpdate();
+            openCreateLinkModal(selectedNodes[0], selectedNodes[1]);
         });
 
         document
@@ -3388,6 +4332,12 @@
         document.getElementById('deleteSelectedBtn').addEventListener('click', () => {
             const selected = cy.elements(':selected');
             if (selected.length > 0) {
+                selected.nodes('.topology-node').forEach((node) => {
+                    removeTopologyNodeVisualChildren(
+                        node.id(),
+                        normalizeNodeTps(node.id(), node.data('tps'))
+                    );
+                });
                 selected.remove();
                 pruneNetworkAnnotations();
                 emitTopologyUpdate(true);
@@ -3445,13 +4395,13 @@
                 // Preserve existing node coordinates across external YAML text edits on the same network
                 const savedPositions = {};
                 if (!isSwitchingNetwork) {
-                    cy.nodes().forEach((n) => {
+                    cy.nodes('.topology-node').forEach((n) => {
                         savedPositions[n.id()] = { ...n.position() };
                     });
                 }
                 const hadAllPositions =
                     !isSwitchingNetwork &&
-                    cy.nodes().length > 0 &&
+                    cy.nodes('.topology-node').length > 0 &&
                     payload.nodes.every((n) => Boolean(savedPositions[n.id]));
                 const hadAllAnnotatedPositions =
                     payload.nodes.length > 0 &&
@@ -3460,55 +4410,67 @@
                     );
 
                 const elements = [];
+                terminationPointElementIds.clear();
+                topologyNodeLabelElementIds.clear();
+                nextTerminationPointElementId = 0;
+                const reservedIds = new Set([
+                    ...payload.nodes.map((node) => node.id),
+                    ...payload.links.map((link) => link.id)
+                ]);
+                let initialNodeIndex = 0;
                 for (const n of payload.nodes) {
                     const tps = normalizeNodeTps(n.id, n.tps);
                     const supportingNodes = Array.isArray(n.supportingNodes) ? n.supportingNodes : [];
-                    const nodeEl = {
-                        group: 'nodes',
-                        data: {
+                    const savedPosition =
+                        savedPositions[n.id] ?? getNodeAnnotation(n.id).position;
+                    const nodePosition = isValidNodePosition(savedPosition)
+                        ? savedPosition
+                        : {
+                              x: (initialNodeIndex % 4) * 260,
+                              y: Math.floor(initialNodeIndex / 4) * 220
+                          };
+                    initialNodeIndex++;
+                    const nodeElements = createTopologyNodeElements({
                             id: n.id,
-                            label: computeNodeLabel(n.id, n.l2Attributes, n.l3Attributes, tps),
                             tps,
                             supportingNodes,
                             l3Attributes: n.l3Attributes,
                             l2Attributes: n.l2Attributes,
                             extra: n.extra,
-                            hasDependencies: computeNodeHasDeps(tps, supportingNodes)
-                        }
-                    };
-                    const savedPosition =
-                        savedPositions[n.id] ?? getNodeAnnotation(n.id).position;
-                    if (isValidNodePosition(savedPosition)) {
-                        nodeEl.position = { x: savedPosition.x, y: savedPosition.y };
-                    }
-                    elements.push(nodeEl);
+                            hasDependencies: computeNodeHasDeps(tps, supportingNodes),
+                            size: getNodeAnnotation(n.id).size,
+                            terminationPointPositions:
+                                getNodeAnnotation(n.id).terminationPointPositions
+                        }, nodePosition, reservedIds
+                    );
+                    elements.push(...nodeElements);
                 }
                 for (const l of payload.links) {
                     const supportingLinks = Array.isArray(l.supportingLinks) ? l.supportingLinks : [];
-                    elements.push({
-                        group: 'edges',
-                        data: {
+                    elements.push(createLinkElement({
                             id: l.id,
-                            source: l.source,
-                            target: l.target,
+                            sourceNode: l.source,
+                            targetNode: l.target,
                             sourceTp: l.sourceTp ?? '',
                             targetTp: l.targetTp ?? '',
                             supportingLinks,
                             l3Attributes: l.l3Attributes,
                             l2Attributes: l.l2Attributes,
                             extra: l.extra,
-                            hasDependencies: supportingLinks.length > 0,
-                            label: computeEdgeLabel(l.id, l.l2Attributes, l.l3Attributes)
-                        }
-                    });
+                            hasDependencies: supportingLinks.length > 0
+                        }));
                 }
 
                 cy.elements().remove();
                 cy.add(elements);
-                refreshLinkTerminationPointLabels();
+                applyNodePositionsFromAnnotations();
+                refreshTerminationPointLabels();
                 applyAnnotationsToGraph();
                 renderVlanSelect();
-                if (!hadAllPositions && !hadAllAnnotatedPositions && payload.nodes.length > 0) {
+                if (
+                    payload.nodes.length > 0 &&
+                    ((!hadAllPositions && !hadAllAnnotatedPositions) || topologyNodesOverlap())
+                ) {
                     runLayout();
                 }
                 renderPropertiesPanel();

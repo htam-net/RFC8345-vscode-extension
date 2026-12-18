@@ -19,6 +19,21 @@ More RFC may be implemented in a later time.
 Double-click a node or link in the graphical editor to open the YAML document
 and select the corresponding object.
 
+## Interfaces and links
+
+Select one node and use **+ Interface (TP)** to add a termination point with a
+custom `tp-id`. To create a link between two nodes using specific interfaces,
+select both nodes and use **+ Lien entre 2 nœuds sélectionnés**, then choose the
+source and destination interfaces in the dialog. Interfaces are displayed as
+rectangular ports attached to their node, and links terminate on the selected
+ports. Drag a node to move it, or drag an interface inside its node to rearrange
+the connected links; interface positions are saved in the `.annote.json`
+sidecar. Nodes expand as needed to contain their interfaces. The graph layout
+separates nodes to avoid overlaps.
+
+Select a node and use the **Layer 3** and **Layer 2** tabs in the properties
+panel to edit each termination point's corresponding attributes.
+
 ## VLAN overlay
 
 For networks with RFC 8944 termination points containing `port-vlan-id`, the
