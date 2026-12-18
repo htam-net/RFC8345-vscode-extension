@@ -5,8 +5,8 @@
       "nodes": {
         "node-1": {
           "position": {
-            "x": 6.3872832369942145,
-            "y": -174.58574181117532
+            "x": -133,
+            "y": -45
           },
           "size": {
             "width": 180,
@@ -14,27 +14,29 @@
           },
           "terminationPointPositions": {
             "node-1-tp1": {
-              "x": 0,
-              "y": 30
+              "x": 9,
+              "y": 23.5
+            },
+            "1-2-3": {
+              "x": -52,
+              "y": 26
+            },
+            "Gi0/0/1": {
+              "x": -55,
+              "y": -11.75
             }
           }
         },
         "node-2": {
           "position": {
-            "x": 328.1310211946049,
-            "y": 33.63969171483615
+            "x": 297,
+            "y": -365
           },
           "terminationPointPositions": {
             "node-2-tp1": {
               "x": 23.845857418111677,
               "y": 28.296724470134876
             }
-          }
-        },
-        "node-3": {
-          "position": {
-            "x": -28,
-            "y": 343
           }
         },
         "R1": {
@@ -48,11 +50,121 @@
               "y": 30
             }
           }
+        },
+        "R3": {
+          "position": {
+            "x": -41,
+            "y": 327
+          },
+          "size": {
+            "width": 180,
+            "height": 100
+          },
+          "terminationPointPositions": {
+            "Gi1/1": {
+              "x": -53,
+              "y": -18
+            }
+          }
         }
       },
       "links": {
         "link-node-1-to-node-2-1": {
           "lineStyle": "dashed"
+        }
+      }
+    },
+    "phys-1": {
+      "nodes": {
+        "node-1": {
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "terminationPointPositions": {
+            "node-1-tp1": {
+              "x": -45.304704579273675,
+              "y": -26.66306158683645
+            },
+            "Gi0/0/1": {
+              "x": 41.32452448593037,
+              "y": 27.536336495537242
+            }
+          }
+        },
+        "node-2": {
+          "position": {
+            "x": 339,
+            "y": 1
+          },
+          "terminationPointPositions": {
+            "node-2-tp1": {
+              "x": -26,
+              "y": -28
+            }
+          }
+        },
+        "R3": {
+          "position": {
+            "x": -1,
+            "y": 226
+          },
+          "size": {
+            "width": 180,
+            "height": 100
+          },
+          "terminationPointPositions": {
+            "TenGi1/0/0/1": {
+              "x": -25,
+              "y": 30
+            },
+            "TenGi1/0/2": {
+              "x": 45,
+              "y": 30
+            }
+          }
+        }
+      }
+    },
+    "l2-vlan-10": {
+      "nodes": {
+        "node-1": {
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "terminationPointPositions": {
+            "Gi0/0/1.10": {
+              "x": 0,
+              "y": 30
+            }
+          }
+        }
+      }
+    },
+    "VRF-1": {
+      "nodes": {
+        "node-1": {
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "terminationPointPositions": {
+            "Gi0/0/1.10": {
+              "x": -11,
+              "y": 30
+            }
+          }
+        }
+      }
+    },
+    "VLAN-20": {
+      "nodes": {
+        "node-1": {
+          "position": {
+            "x": 0,
+            "y": 0
+          }
         }
       }
     }

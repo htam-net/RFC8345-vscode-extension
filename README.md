@@ -29,6 +29,9 @@ from the network list to edit its topology. Use **L2 / L3…** to set its RFC
 8346/RFC 8944 network type and attributes. In the same dialog, select its
 underlying networks to create RFC 8345 `supporting-network` relationships.
 Network types and supporting layers are shown in the network list.
+One physical RFC 8345 network can be selected as the supporting network of
+multiple L2/VLAN and L3/VRF networks. **L2 / L3…** also shows the reverse list
+of every network that references the selected network.
 
 ## Interfaces and links
 
@@ -47,6 +50,19 @@ overlaps.
 
 Select a node and use the **Layer 3** and **Layer 2** tabs in the properties
 panel to edit each termination point's corresponding attributes.
+
+To model a routed sub-interface, select its node in the L3 network and use
+**+ Sub-interface**. Choose the supporting L2 network, node, and physical
+termination point, then enter the sub-interface ID and optional IP address.
+The editor creates the RFC 8345 `supporting-network`, `supporting-node`, and
+`supporting-termination-point` references; the graph labels the sub-interface
+with its underlying physical interface.
+
+When adding a node to an L2 or L3 network while another network already has
+nodes, the node dependency dialog opens so you can link it to one or more
+existing nodes and termination points. Cancel to leave it unlinked. To change
+these references later, select the node and use **Interfaces et références
+aux couches…** in the properties panel.
 
 ## VLAN overlay
 

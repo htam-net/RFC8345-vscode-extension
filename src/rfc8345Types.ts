@@ -23,6 +23,11 @@ export interface SupportingLinkModel {
     'link-ref': string;
 }
 
+/** Underlying network reference in `supporting-network` (RFC 8345). */
+export interface SupportingNetworkModel {
+    'network-ref': string;
+}
+
 /** Termination point (port/interface) belonging to a node in RFC 8345. */
 export interface TerminationPointModel {
     'tp-id': string;
@@ -59,7 +64,7 @@ export interface LinkModel {
 /** Single network layer entry inside `ietf-network:networks.network[]`. */
 export interface NetworkModel {
     'network-id': string;
-    'supporting-network'?: string[];
+    'supporting-network'?: Array<string | SupportingNetworkModel>;
     node?: NodeModel[];
     'ietf-network-topology:link'?: LinkModel[];
     [key: string]: unknown;

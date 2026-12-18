@@ -30,6 +30,7 @@ import {
 
 // YANG module prefixes used for RFC 8346 (L3) and RFC 8944 (L2) augmentations
 const L3_PREFIX = 'ietf-l3-unicast-topology';
+const L3_LEGACY_PREFIX = 'ietf-l3-topology';
 const L2_PREFIX = 'ietf-l2-topology';
 
 /** Safely narrows an unknown value to a plain key-value object (excluding arrays). */
@@ -54,6 +55,18 @@ function pickContainer(
     return asRecord(obj[prefixedKey]) ?? asRecord(obj[shortKey]);
 }
 
+function pickL3TerminationPointContainer(
+    obj: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+    return (
+        pickContainer(
+            obj,
+            `${L3_PREFIX}:l3-termination-point-attributes`,
+            'l3-termination-point-attributes'
+        ) ?? asRecord(obj?.[`${L3_LEGACY_PREFIX}:l3-termination-point-attributes`])
+    );
+}
+
 /** Converts an unknown YAML array into a non-empty trimmed string array. */
 function toStringArray(val: unknown): string[] | undefined {
     if (!Array.isArray(val)) {
@@ -61,6 +74,20 @@ function toStringArray(val: unknown): string[] | undefined {
     }
     const items = val.map((v) => String(v).trim()).filter(Boolean);
     return items.length > 0 ? items : undefined;
+}
+
+function toNetworkRefs(val: unknown): string[] {
+    if (!Array.isArray(val)) {
+        return [];
+    }
+    return val
+        .map((entry) => {
+            if (typeof entry === 'string') {
+                return entry.trim();
+            }
+            return toOptString(asRecord(entry)?.['network-ref']);
+        })
+        .filter((networkRef): networkRef is string => Boolean(networkRef));
 }
 
 /** Converts an unknown YAML array into a non-empty array of finite numbers. */
@@ -153,6 +180,7 @@ const TP_MANAGED_KEYS = new Set([
     'tp-id',
     'supporting-termination-point',
     `${L3_PREFIX}:l3-termination-point-attributes`,
+    `${L3_LEGACY_PREFIX}:l3-termination-point-attributes`,
     'l3-termination-point-attributes',
     `${L2_PREFIX}:l2-termination-point-attributes`,
     'l2-termination-point-attributes'
@@ -319,6 +347,7 @@ export function parseYamlToGraph(
 
         const allNetworks: NetworkSummaryDto[] = networks.map((n, idx) => {
             const types = asRecord(n?.['network-types']);
+            const nodes = n?.node ?? [];
             return {
                 networkId: String(n?.['network-id'] ?? `network-${idx + 1}`),
                 networkTypes: {
@@ -326,14 +355,30 @@ export function parseYamlToGraph(
                         types &&
                             (`${L3_PREFIX}:l3-unicast-topology` in types ||
                                 'l3-unicast-topology' in types)
+                    ) || nodes.some((node) =>
+                        (node['ietf-network-topology:termination-point'] ?? []).some((tp) =>
+                            Boolean(
+                                pickL3TerminationPointContainer(tp)
+                            )
+                        )
                     ),
                     l2Topology: Boolean(
                         types &&
                             (`${L2_PREFIX}:l2-topology` in types || 'l2-topology' in types)
+                    ) || nodes.some((node) =>
+                        (node['ietf-network-topology:termination-point'] ?? []).some((tp) =>
+                            Boolean(
+                                pickContainer(
+                                    tp,
+                                    `${L2_PREFIX}:l2-termination-point-attributes`,
+                                    'l2-termination-point-attributes'
+                                )
+                            )
+                        )
                     )
                 },
-                supportingNetworks: toStringArray(n?.['supporting-network']) ?? [],
-                nodes: (n?.node ?? []).map((node) => ({
+                supportingNetworks: toNetworkRefs(n?.['supporting-network']),
+                nodes: nodes.map((node) => ({
                     id: String(node['node-id']),
                     tps: (node['ietf-network-topology:termination-point'] ?? []).map((tp) =>
                         String(tp['tp-id'])
@@ -400,11 +445,7 @@ export function parseYamlToGraph(
             return {
                 id: String(n['node-id']),
                 tps: (n['ietf-network-topology:termination-point'] ?? []).map((tp) => {
-                    const l3TpRaw = pickContainer(
-                        tp,
-                        `${L3_PREFIX}:l3-termination-point-attributes`,
-                        'l3-termination-point-attributes'
-                    );
+                    const l3TpRaw = pickL3TerminationPointContainer(tp);
                     const l2TpRaw = pickContainer(
                         tp,
                         `${L2_PREFIX}:l2-termination-point-attributes`,
@@ -540,7 +581,7 @@ export function parseYamlToGraph(
             networkTypes,
             l3TopologyAttributes,
             l2TopologyAttributes,
-            supportingNetworks: toStringArray(net['supporting-network']) ?? [],
+            supportingNetworks: toNetworkRefs(net['supporting-network']),
             nodes,
             links,
             allNetworks,
@@ -781,7 +822,9 @@ export function buildYamlFromGraph(
     if (graphData.supportingNetworks !== undefined) {
         delete updatedNetwork['supporting-network'];
         if (graphData.supportingNetworks.length > 0) {
-            updatedNetwork['supporting-network'] = graphData.supportingNetworks;
+            updatedNetwork['supporting-network'] = graphData.supportingNetworks.map(
+                (networkRef) => ({ 'network-ref': networkRef })
+            );
         }
     }
 
@@ -823,9 +866,14 @@ export function buildYamlFromGraph(
             const otherNetwork = { ...network };
             const supportingNetworks = otherNetwork['supporting-network'];
             if (supportingNetworks) {
-                otherNetwork['supporting-network'] = supportingNetworks.map((networkRef) =>
-                    networkRef === previousNetworkId ? nextNetworkId : networkRef
-                );
+                otherNetwork['supporting-network'] = supportingNetworks.map((networkRef) => {
+                    if (typeof networkRef === 'string') {
+                        return networkRef === previousNetworkId ? nextNetworkId : networkRef;
+                    }
+                    return networkRef['network-ref'] === previousNetworkId
+                        ? { ...networkRef, 'network-ref': nextNetworkId }
+                        : networkRef;
+                });
             }
             if (otherNetwork.node) {
                 otherNetwork.node = otherNetwork.node.map((node) => {

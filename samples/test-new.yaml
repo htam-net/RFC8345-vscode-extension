@@ -1,10 +1,11 @@
 ietf-network:networks:
   network:
-    - network-id: network-1
+    - network-id: phys-1
       node:
         - node-id: node-1
           ietf-network-topology:termination-point:
             - tp-id: node-1-tp1
+            - tp-id: Gi0/0/1
         - node-id: node-2
           ietf-network-topology:termination-point:
             - tp-id: node-2-tp1
@@ -15,3 +16,35 @@ ietf-network:networks:
             source-tp: node-1-tp1
           destination:
             dest-node: node-2
+            dest-tp: node-2-tp1
+    - network-id: l2-vlan-10
+      supporting-network:
+        - network-ref: phys-1
+      node:
+        - node-id: node-1
+          supporting-node:
+            - network-ref: phys-1
+              node-ref: node-1
+          ietf-network-topology:termination-point:
+            - tp-id: Gi0/0/1.100
+              supporting-termination-point:
+                - network-ref: phys-1
+                  node-ref: node-1
+                  tp-ref: Gi0/0/1
+    - network-id: VRF-1
+      supporting-network:
+        - network-ref: l2-vlan-10
+      node:
+        - node-id: node-1
+          supporting-node:
+            - network-ref: l2-vlan-100
+              node-ref: node-1
+          ietf-network-topology:termination-point:
+            - tp-id: Gi0/0/1.100
+              supporting-termination-point:
+                - network-ref: l2-vlan-100
+                  node-ref: node-1                  
+                  tp-ref: Gi0/0/1
+              ietf-l3-topology:l3-termination-point-attributes:
+                ip-address:
+                  - 192.0.2.1

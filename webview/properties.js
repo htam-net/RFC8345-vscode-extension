@@ -111,6 +111,28 @@
                     const attrs = tp.l2Attributes || {};
                     addPropertyTextField(
                         section,
+                        'description :',
+                        attrs.extra?.description,
+                        (value) => {
+                            const extra = { ...(attrs.extra || {}) };
+                            const description = parseOptionalString(value);
+                            if (description) {
+                                extra.description = description;
+                            } else {
+                                delete extra.description;
+                            }
+                            updateTerminationPointProperty(
+                                node,
+                                tp.id,
+                                'l2Attributes',
+                                'extra',
+                                Object.keys(extra).length > 0 ? extra : undefined
+                            );
+                        },
+                        'Physical interface description'
+                    );
+                    addPropertyTextField(
+                        section,
                         'interface-name :',
                         attrs.interfaceName,
                         (value) =>
@@ -280,7 +302,7 @@
                             .join(', ')
                     );
                     propertiesContent.appendChild(
-                        makeButton('Interfaces et dépendances…', 'secondary', () =>
+                        makeButton('Interfaces et références aux couches…', 'secondary', () =>
                             openNodeDependenciesModal(objectId)
                         )
                     );

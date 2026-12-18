@@ -8,6 +8,7 @@
 
             let draftSupportingNodes = JSON.parse(JSON.stringify(node.data('supportingNodes') || []));
             let draftTps = JSON.parse(JSON.stringify(normalizeNodeTps(nodeId, node.data('tps'))));
+            const draftSupportingNetworks = new Set(currentNetworkSupportingNetworks);
             const tpRenameMap = new Map(); // originalTpId -> currentTpId
 
             openModal(`Dépendances du nœud « ${nodeId} »`, (body, footer) => {
@@ -85,6 +86,15 @@
                         snErr.classList.add('visible');
                         return;
                     }
+                    const supportingNetwork = allNetworks.find(
+                        (network) => network.networkId === networkRef
+                    );
+                    if (!supportingNetwork?.nodes.some((item) => item.id === nodeRef)) {
+                        snErr.textContent =
+                            'Le réseau et le nœud de support doivent exister.';
+                        snErr.classList.add('visible');
+                        return;
+                    }
                     const exists = draftSupportingNodes.some(
                         (item) => item.networkRef === networkRef && item.nodeRef === nodeRef
                     );
@@ -95,6 +105,7 @@
                     }
                     snErr.classList.remove('visible');
                     draftSupportingNodes.push({ networkRef, nodeRef });
+                    draftSupportingNetworks.add(networkRef);
                     snNodeInput.value = '';
                     renderSupportingNodes();
                 });
@@ -223,6 +234,18 @@
                                 tpErr.classList.add('visible');
                                 return;
                             }
+                            const supportingNetwork = allNetworks.find(
+                                (network) => network.networkId === networkRef
+                            );
+                            const supportingNode = supportingNetwork?.nodes.find(
+                                (item) => item.id === nodeRef
+                            );
+                            if (!supportingNode?.tps.includes(tpRef)) {
+                                tpErr.textContent =
+                                    'Le réseau, le nœud et le termination point de support doivent exister.';
+                                tpErr.classList.add('visible');
+                                return;
+                            }
                             tpErr.classList.remove('visible');
                             tp.supportingTps = tp.supportingTps || [];
                             const dup = tp.supportingTps.some(
@@ -234,7 +257,17 @@
                             if (!dup) {
                                 tp.supportingTps.push({ networkRef, nodeRef, tpRef });
                             }
+                            const hasSupportingNode = draftSupportingNodes.some(
+                                (supportingNode) =>
+                                    supportingNode.networkRef === networkRef &&
+                                    supportingNode.nodeRef === nodeRef
+                            );
+                            if (!hasSupportingNode) {
+                                draftSupportingNodes.push({ networkRef, nodeRef });
+                            }
+                            draftSupportingNetworks.add(networkRef);
                             renderTps();
+                            renderSupportingNodes();
                         });
 
                         addStpRow.append(stpNet, stpNode, stpTp, addStpBtn);
@@ -351,6 +384,18 @@
                         node.data('supportingNodes', draftSupportingNodes);
                         node.data('tps', draftTps);
                         node.data('hasDependencies', computeNodeHasDeps(draftTps, draftSupportingNodes));
+                        const referencedNetworks = new Set([
+                            ...draftSupportingNodes.map((supportingNode) => supportingNode.networkRef),
+                            ...draftTps.flatMap((tp) =>
+                                (tp.supportingTps || []).map((supportingTp) => supportingTp.networkRef)
+                            )
+                        ]);
+                        currentNetworkSupportingNetworks = [
+                            ...new Set([
+                                ...draftSupportingNetworks,
+                                ...referencedNetworks
+                            ])
+                        ];
 
                         syncTerminationPointElements(nodeId, oldTps, draftTps, tpRenameMap);
 

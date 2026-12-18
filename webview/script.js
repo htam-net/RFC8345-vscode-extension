@@ -777,6 +777,16 @@
                 if (net.supportingNetworks?.length > 0) {
                     opt.textContent += ` ← ${net.supportingNetworks.join(', ')}`;
                 }
+                const referencingNetworks = allNetworks.filter(
+                    (candidate) =>
+                        candidate.networkId !== net.networkId &&
+                        (candidate.supportingNetworks || []).includes(net.networkId)
+                );
+                if (referencingNetworks.length > 0) {
+                    opt.textContent += ` → ${referencingNetworks
+                        .map((candidate) => candidate.networkId)
+                        .join(', ')}`;
+                }
                 if (idx === currentNetworkIndex) {
                     opt.selected = true;
                 }
@@ -809,8 +819,12 @@
             const isTrunk =
                 encapsulationType === 'dot1q' ||
                 encapsulationType === 'ietf-l2-topology:dot1q';
+            const parentTps = tp.supportingTps || [];
+            const parentLabel = parentTps.length > 0
+                ? `← ${parentTps.map((parent) => parent.tpRef).join(', ')}`
+                : '';
             const membership = vlanId !== undefined ? `VLAN ${vlanId}` : isTrunk ? 'T' : '';
-            return membership ? `${tpId} · ${membership}` : tpId;
+            return [tpId, parentLabel, membership].filter(Boolean).join(' · ');
         }
 
         function refreshTerminationPointLabels() {

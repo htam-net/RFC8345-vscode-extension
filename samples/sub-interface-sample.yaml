@@ -1,0 +1,35 @@
+ietf-network:networks:
+  network:
+    # 1. Couche L2 (RFC 8944) : port physique + VLAN 100
+    - network-id: l2-vlan-100
+      ietf-network-topology:link: []
+      node:
+        - node-id: R1
+          ietf-network-topology:termination-point:
+            - tp-id: Gi0/0/1
+              ietf-l2-topology:l2-termination-point-attributes:
+                description: Trunk physique 802.1Q
+                # Selon profil/augmentations : encapsulation dot1q, VLAN 100 autorisé
+          ietf-l2-topology:l2-node-attributes:
+            name: R1-L2
+
+    # 2. Couche L3 (RFC 8346) : sous-interface routée référençant le TP L2/VLAN
+    - network-id: l3-routed-vlans
+      supporting-network:
+        - network-ref: l2-vlan-100
+      node:
+        - node-id: R1
+          supporting-node:
+            - network-ref: l2-vlan-100
+              node-ref: R1
+          ietf-network-topology:termination-point:
+            - tp-id: Gi0/0/1.100
+              supporting-termination-point:
+                - network-ref: l2-vlan-100
+                  node-ref: R1
+                  tp-ref: Gi0/0/1
+              ietf-l3-topology:l3-termination-point-attributes:
+                ip-address:
+                  - 192.0.2.1
+                # Métadonnées conventionnelles (à porter via annotation/extension dans votre outil)
+                # vlan-id: 100, sub-interface: true

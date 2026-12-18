@@ -164,6 +164,7 @@
                           y: existingNodes[0].position('y')
                       }
                     : { x: 0, y: 0 };
+            cy.elements().unselect();
             cy.add(
                 createTopologyNodeElements(
                     {
@@ -176,9 +177,19 @@
                     new Set(cy.elements().map((element) => element.id()))
                 )
             );
+            const addedNode = cy.getElementById(nodeId);
+            addedNode.select();
             applyAnnotationsToGraph();
             runLayout();
             emitTopologyUpdate();
+            if (
+                allNetworks.some(
+                    (network) =>
+                        network.networkId !== currentNetworkId && network.nodes.length > 0
+                )
+            ) {
+                openNodeDependenciesModal(nodeId);
+            }
         });
 
         document.getElementById('addTerminationPointBtn').addEventListener('click', () => {
@@ -259,6 +270,200 @@
                     makeButton('Ajouter', '', submit)
                 );
                 setTimeout(() => input.focus(), 0);
+            });
+        });
+
+        document.getElementById('addSubInterfaceBtn').addEventListener('click', () => {
+            const selectedNodes = cy.nodes('.topology-node:selected');
+            if (selectedNodes.length !== 1) {
+                vscode.postMessage({
+                    type: 'notifyError',
+                    message: 'Select exactly one node to add a sub-interface.'
+                });
+                return;
+            }
+
+            const node = selectedNodes[0];
+            const nodeId = node.id();
+            const eligibleNetworks = allNetworks.filter(
+                (network) =>
+                    network.networkId !== currentNetworkId &&
+                    network.nodes.some((underlayNode) => underlayNode.tps.length > 0)
+            );
+            if (eligibleNetworks.length === 0) {
+                vscode.postMessage({
+                    type: 'notifyError',
+                    message: 'Add a lower-layer network with at least one interface first.'
+                });
+                return;
+            }
+
+            const networkOptions = eligibleNetworks.map((network) => {
+                const layers = networkLayerLabels(network.networkTypes);
+                return {
+                    value: network.networkId,
+                    label: layers.length > 0
+                        ? `${network.networkId} (${layers.join(' + ')})`
+                        : network.networkId
+                };
+            });
+            const defaultNetwork =
+                currentNetworkSupportingNetworks.find((networkRef) =>
+                    eligibleNetworks.some((network) => network.networkId === networkRef)
+                ) || eligibleNetworks[0].networkId;
+
+            openModal(`Add sub-interface to "${nodeId}"`, (body, footer) => {
+                const networkSelect = addFieldSelect(
+                    body,
+                    'Underlying network:',
+                    networkOptions,
+                    defaultNetwork
+                );
+                const underlayNodeSelect = addFieldSelect(body, 'Underlying node:', [], '');
+                const underlayTpSelect = addFieldSelect(body, 'Physical interface:', [], '');
+                const tpInput = addFieldInput(
+                    body,
+                    'Sub-interface tp-id:',
+                    '',
+                    'For example: Gi0/0/1.100'
+                );
+                const ipInput = addFieldInput(
+                    body,
+                    'ip-address:',
+                    '',
+                    'Optional; separate multiple addresses with commas'
+                );
+                const error = document.createElement('div');
+                error.className = 'inline-error';
+                body.appendChild(error);
+
+                const setOptions = (select, options, placeholder) => {
+                    select.innerHTML = '';
+                    const empty = document.createElement('option');
+                    empty.value = '';
+                    empty.textContent = placeholder;
+                    select.appendChild(empty);
+                    options.forEach((item) => {
+                        const option = document.createElement('option');
+                        option.value = item.value;
+                        option.textContent = item.label;
+                        select.appendChild(option);
+                    });
+                    if (options.length > 0) {
+                        select.value = options[0].value;
+                    }
+                };
+
+                const refreshUnderlayNodes = () => {
+                    const network = eligibleNetworks.find(
+                        (item) => item.networkId === networkSelect.value
+                    );
+                    const nodes = network?.nodes ?? [];
+                    setOptions(
+                        underlayNodeSelect,
+                        nodes.map((underlayNode) => ({
+                            value: underlayNode.id,
+                            label: underlayNode.id
+                        })),
+                        'Select an underlying node'
+                    );
+                    refreshUnderlayTps();
+                };
+                const refreshUnderlayTps = () => {
+                    const network = eligibleNetworks.find(
+                        (item) => item.networkId === networkSelect.value
+                    );
+                    const underlayNode = network?.nodes.find(
+                        (item) => item.id === underlayNodeSelect.value
+                    );
+                    const tps = underlayNode?.tps ?? [];
+                    setOptions(
+                        underlayTpSelect,
+                        tps.map((tpId) => ({ value: tpId, label: tpId })),
+                        'Select a physical interface'
+                    );
+                    if (underlayTpSelect.value) {
+                        tpInput.value = `${underlayTpSelect.value}.100`;
+                    }
+                };
+                networkSelect.addEventListener('change', refreshUnderlayNodes);
+                underlayNodeSelect.addEventListener('change', refreshUnderlayTps);
+                refreshUnderlayNodes();
+
+                const submit = () => {
+                    const tpId = tpInput.value.trim();
+                    const networkRef = networkSelect.value;
+                    const nodeRef = underlayNodeSelect.value;
+                    const tpRef = underlayTpSelect.value;
+                    if (!tpId || !networkRef || !nodeRef || !tpRef) {
+                        error.textContent =
+                            'Enter a sub-interface ID and select the underlying network, node, and interface.';
+                        error.classList.add('visible');
+                        return;
+                    }
+                    const oldTps = normalizeNodeTps(nodeId, node.data('tps'));
+                    if (oldTps.some((tp) => tp.id === tpId)) {
+                        error.textContent = `The termination point "${tpId}" already exists on this node.`;
+                        error.classList.add('visible');
+                        return;
+                    }
+
+                    const underlayNetwork = allNetworks.find(
+                        (network) => network.networkId === networkRef
+                    );
+                    const underlayNode = underlayNetwork?.nodes.find(
+                        (item) => item.id === nodeRef
+                    );
+                    if (!underlayNode?.tps.includes(tpRef)) {
+                        error.textContent = 'The selected physical interface no longer exists.';
+                        error.classList.add('visible');
+                        return;
+                    }
+
+                    const nextTps = [
+                        ...oldTps,
+                        {
+                            id: tpId,
+                            supportingTps: [{ networkRef, nodeRef, tpRef }],
+                            l3Attributes: {
+                                ipAddress: parseCommaStrings(ipInput.value)
+                            }
+                        }
+                    ];
+                    const supportingNodes = [...(node.data('supportingNodes') || [])];
+                    if (
+                        !supportingNodes.some(
+                            (item) =>
+                                item.networkRef === networkRef && item.nodeRef === nodeRef
+                        )
+                    ) {
+                        supportingNodes.push({ networkRef, nodeRef });
+                    }
+                    const nextNetworkTypes = {
+                        ...currentNetworkTypes,
+                        l3UnicastTopology: true
+                    };
+                    const nextSupportingNetworks = currentNetworkSupportingNetworks.includes(
+                        networkRef
+                    )
+                        ? currentNetworkSupportingNetworks
+                        : [...currentNetworkSupportingNetworks, networkRef];
+
+                    node.data('tps', nextTps);
+                    node.data('supportingNodes', supportingNodes);
+                    node.data('hasDependencies', computeNodeHasDeps(nextTps, supportingNodes));
+                    currentNetworkTypes = nextNetworkTypes;
+                    currentNetworkSupportingNetworks = nextSupportingNetworks;
+                    syncTerminationPointElements(nodeId, oldTps, nextTps, new Map());
+                    updateNetworkPropsButtonLabel();
+                    closeModal();
+                    emitTopologyUpdate();
+                };
+
+                footer.append(
+                    makeButton('Cancel', 'secondary', closeModal),
+                    makeButton('Add sub-interface', '', submit)
+                );
             });
         });
 

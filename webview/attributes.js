@@ -161,7 +161,41 @@
                 });
                 supportingSection.append(supportingTitle, supportingHint, supportingList);
 
-                body.append(typeSec, l3Sec, l2Sec, supportingSection);
+                const reverseSection = document.createElement('div');
+                reverseSection.className = 'section';
+                const reverseTitle = document.createElement('div');
+                reverseTitle.className = 'section-title';
+                reverseTitle.textContent = 'Referencing L2 / L3 networks';
+                const reverseHint = document.createElement('div');
+                reverseHint.className = 'section-subtitle';
+                reverseHint.textContent =
+                    'Networks that use this network as an RFC 8345 supporting-network.';
+                const reverseList = document.createElement('div');
+                reverseList.className = 'item-list';
+                const referencingNetworks = allNetworks.filter(
+                    (network) =>
+                        network.networkId !== currentNetworkId &&
+                        (network.supportingNetworks || []).includes(currentNetworkId)
+                );
+                if (referencingNetworks.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.className = 'empty-state';
+                    empty.textContent = 'No L2 or L3 network references this network.';
+                    reverseList.appendChild(empty);
+                } else {
+                    referencingNetworks.forEach((network) => {
+                        const card = document.createElement('div');
+                        card.className = 'item-card';
+                        const layerLabels = networkLayerLabels(network.networkTypes);
+                        card.textContent = layerLabels.length > 0
+                            ? `${network.networkId} (${layerLabels.join(' + ')})`
+                            : network.networkId;
+                        reverseList.appendChild(card);
+                    });
+                }
+                reverseSection.append(reverseTitle, reverseHint, reverseList);
+
+                body.append(typeSec, l3Sec, l2Sec, supportingSection, reverseSection);
 
                 footer.appendChild(makeButton('Annuler', 'secondary', closeModal));
                 footer.appendChild(
@@ -424,6 +458,12 @@
                         l2Tp.encapsulationType ?? '',
                         'ex: ietf-l2-topology:ethernet'
                     );
+                    const tpL2DescriptionIn = addFieldInput(
+                        l2TpSub,
+                        'description :',
+                        l2Tp.extra?.description ?? '',
+                        'Description de l’interface'
+                    );
 
                     card.append(l3TpSub, l2TpSub);
                     tpSec.appendChild(card);
@@ -437,7 +477,8 @@
                         tpMacIn,
                         tpPortIn,
                         tpL2UnnumIn,
-                        tpEncapIn
+                        tpEncapIn,
+                        tpL2DescriptionIn
                     });
                 });
 
@@ -471,7 +512,10 @@
                                 interfaceName: parseOptionalString(b.tpL3IfIn.value)
                             };
                             b.tp.l2Attributes = {
-                                extra: b.tp.l2Attributes?.extra,
+                                extra: {
+                                    ...(b.tp.l2Attributes?.extra || {}),
+                                    description: parseOptionalString(b.tpL2DescriptionIn.value)
+                                },
                                 interfaceName: parseOptionalString(b.tpL2IfIn.value),
                                 macAddress: parseOptionalString(b.tpMacIn.value),
                                 portNumber: parseCommaNumbers(b.tpPortIn.value),
