@@ -31,7 +31,12 @@
         <button id="editSelectedNodesBtn" class="secondary">Edit selected node attributes…</button>
         <button id="editSelectedNodesAppearanceBtn" class="secondary">Edit selected node appearance…</button>
         <button id="deleteSelectedBtn" class="secondary">Delete selection</button>
-        <button id="layoutBtn" class="secondary">Rearrange</button>
+        <div class="toolbar-group" role="group" aria-label="Graph view controls">
+            <button id="zoomOutBtn" class="secondary" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+            <button id="zoomInBtn" class="secondary" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+            <button id="centerViewBtn" class="secondary" type="button" title="Center the graph in view">Center view</button>
+            <button id="layoutBtn" class="secondary" type="button" title="Arrange nodes in the default layout">Default layout</button>
+        </div>
     </div>
     <div class="hint">
     Tip: select a node or link to edit its properties in the <strong>Physical / Layer 3 / Layer 2</strong> panel. Drag a node to move it, or drag its interfaces (TPs) within the node to rearrange them. Use <strong>Ctrl/Cmd + click</strong> or box selection to select multiple nodes for bulk actions. The VLAN selector highlights nodes and links with a termination point using the selected <code>port-vlan-id</code>. <strong>Right-click</strong> to access advanced actions.
@@ -64,6 +69,7 @@
     </div>
 
     <script>window.NODE_ICONS = __NODE_ICONS__;</script>
-    <script src="__WEBVIEW_JS__"></script>
+    <!-- Keep these classic scripts in order; they share the webview's global scope. -->
+    __WEBVIEW_SCRIPTS__
 </body>
 </html>

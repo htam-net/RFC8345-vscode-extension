@@ -276,6 +276,24 @@ export class Rfc8345EditorProvider implements vscode.CustomTextEditorProvider {
                 ];
             })
         );
+        const scriptFiles = [
+            'script.js',
+            'annotations.js',
+            'context-menu.js',
+            'renaming.js',
+            'appearance.js',
+            'dependencies.js',
+            'attributes.js',
+            'properties.js',
+            'controls.js'
+        ];
+        const scriptTags = scriptFiles
+            .map((file) => {
+                const uri = webview.asWebviewUri(vscode.Uri.joinPath(webviewDir, file));
+                return `<script src="${uri.toString()}"></script>`;
+            })
+            .join('\n');
+
         return fs
             .readFileSync(htmlUri.fsPath, 'utf8')
             .replace('__NODE_ICONS__', JSON.stringify(nodeIcons))
@@ -283,9 +301,6 @@ export class Rfc8345EditorProvider implements vscode.CustomTextEditorProvider {
                 '__WEBVIEW_CSS__',
                 webview.asWebviewUri(vscode.Uri.joinPath(webviewDir, 'styles.css')).toString()
             )
-            .replace(
-                '__WEBVIEW_JS__',
-                webview.asWebviewUri(vscode.Uri.joinPath(webviewDir, 'script.js')).toString()
-            );
+            .replace('__WEBVIEW_SCRIPTS__', scriptTags);
     }
 }

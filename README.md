@@ -19,6 +19,9 @@ More RFC may be implemented in a later time.
 Double-click a node or link in the graphical editor to open the YAML document
 and select the corresponding object.
 
+Use the graph toolbar to zoom in or out, center the graph in view, or arrange
+the nodes in the default layout.
+
 ## Interfaces and links
 
 New nodes are created without termination points, so an initial topology can
