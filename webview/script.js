@@ -292,7 +292,7 @@
         /** Ensures each termination point entry is a normalized object with `supportingTps`. */
         function normalizeNodeTps(nodeId, tps) {
             if (!Array.isArray(tps) || tps.length === 0) {
-                return [{ id: `${nodeId}-tp1`, supportingTps: [] }];
+                return [];
             }
             return tps.map((tp) => {
                 if (typeof tp === 'string') {
@@ -4087,7 +4087,7 @@
                     const select = document.createElement('select');
                     const placeholder = document.createElement('option');
                     placeholder.value = '';
-                    placeholder.textContent = '— Choisir une interface —';
+                    placeholder.textContent = 'Sans interface (rattacher au nœud)';
                     placeholder.selected = true;
                     select.appendChild(placeholder);
                     tps.forEach((tp) => {
@@ -4102,14 +4102,14 @@
                 const sourceRow = document.createElement('div');
                 sourceRow.className = 'field-row';
                 const sourceLabel = document.createElement('label');
-                sourceLabel.textContent = `Interface source (${sourceId}) :`;
+                sourceLabel.textContent = `Extrémité source (${sourceId}, interface facultative) :`;
                 const sourceSelect = makeTpSelect(sourceTps);
                 sourceRow.append(sourceLabel, sourceSelect);
 
                 const targetRow = document.createElement('div');
                 targetRow.className = 'field-row';
                 const targetLabel = document.createElement('label');
-                targetLabel.textContent = `Interface destination (${targetId}) :`;
+                targetLabel.textContent = `Extrémité destination (${targetId}, interface facultative) :`;
                 const targetSelect = makeTpSelect(targetTps);
                 targetRow.append(targetLabel, targetSelect);
 
@@ -4119,9 +4119,8 @@
 
                 const submit = () => {
                     const linkId = linkIdInput.value.trim();
-                    if (!linkId || !sourceSelect.value || !targetSelect.value) {
-                        error.textContent =
-                            'Renseignez le link-id et choisissez une interface à chaque extrémité.';
+                    if (!linkId) {
+                        error.textContent = 'Renseignez le link-id.';
                         error.classList.add('visible');
                         return;
                     }
@@ -4135,14 +4134,16 @@
                     const currentTarget = cy.getElementById(targetId);
                     const sourceHasTp =
                         currentSource.length > 0 &&
-                        normalizeNodeTps(sourceId, currentSource.data('tps')).some(
-                            (tp) => tp.id === sourceSelect.value
-                        );
+                        (!sourceSelect.value ||
+                            normalizeNodeTps(sourceId, currentSource.data('tps')).some(
+                                (tp) => tp.id === sourceSelect.value
+                            ));
                     const targetHasTp =
                         currentTarget.length > 0 &&
-                        normalizeNodeTps(targetId, currentTarget.data('tps')).some(
-                            (tp) => tp.id === targetSelect.value
-                        );
+                        (!targetSelect.value ||
+                            normalizeNodeTps(targetId, currentTarget.data('tps')).some(
+                                (tp) => tp.id === targetSelect.value
+                            ));
                     if (!sourceHasTp || !targetHasTp) {
                         error.textContent =
                             'Une des interfaces sélectionnées n’existe plus sur son nœud.';
@@ -4202,7 +4203,6 @@
                 nodeId = `node-${idx}`;
             }
 
-            const defaultTps = [{ id: `${nodeId}-tp1`, supportingTps: [] }];
             const existingNodes = cy.nodes('.topology-node');
             const position =
                 existingNodes.length > 0
@@ -4215,7 +4215,7 @@
                 createTopologyNodeElements(
                     {
                     id: nodeId,
-                    tps: defaultTps,
+                    tps: [],
                     supportingNodes: [],
                     hasDependencies: false
                     },

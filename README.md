@@ -21,15 +21,18 @@ and select the corresponding object.
 
 ## Interfaces and links
 
-Select one node and use **+ Interface (TP)** to add a termination point with a
-custom `tp-id`. To create a link between two nodes using specific interfaces,
-select both nodes and use **+ Lien entre 2 nœuds sélectionnés**, then choose the
-source and destination interfaces in the dialog. Interfaces are displayed as
-rectangular ports attached to their node, and links terminate on the selected
-ports. Drag a node to move it, or drag an interface inside its node to rearrange
-the connected links; interface positions are saved in the `.annote.json`
-sidecar. Nodes expand as needed to contain their interfaces. The graph layout
-separates nodes to avoid overlaps.
+New nodes are created without termination points, so an initial topology can
+be modeled without defining interfaces. To create a link between two nodes,
+select both nodes and use **+ Lien entre 2 nœuds sélectionnés**. Each endpoint
+can connect directly to its node or to an existing interface; interfaces are
+optional in the link dialog. Select a node and use **+ Interface (TP)** to add a
+termination point with a custom `tp-id` whenever interface-level detail is
+needed. Interfaces are displayed as rectangular ports attached to their node,
+and links with selected interfaces terminate on those ports. Drag a node to
+move it, or drag an interface inside its node to rearrange the connected links;
+interface positions are saved in the `.annote.json` sidecar. Nodes expand as
+needed to contain their interfaces. The graph layout separates nodes to avoid
+overlaps.
 
 Select a node and use the **Layer 3** and **Layer 2** tabs in the properties
 panel to edit each termination point's corresponding attributes.
