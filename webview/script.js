@@ -912,3 +912,29 @@
                 edge.addClass(linkHasVlanPort(edge, selectedVlanId) ? 'vlan-member' : 'vlan-dim');
             });
         }
+
+        // Grid toggle functionality
+        const gridToggleBtn = document.getElementById('gridToggleBtn');
+        let gridVisible = true; // Start with grid visible
+
+        function toggleGrid() {
+            gridVisible = !gridVisible;
+            
+            // Find the cytoscape container element
+            const cyContainer = document.querySelector('#cy');
+            
+            if (cyContainer) {
+                if (gridVisible) {
+                    cyContainer.classList.add('grid-visible');
+                    gridToggleBtn.textContent = 'Hide Grid';
+                } else {
+                    cyContainer.classList.remove('grid-visible');
+                    gridToggleBtn.textContent = 'Show Grid';
+                }
+            }
+        }
+
+        // Initialize grid toggle button
+        if (gridToggleBtn) {
+            gridToggleBtn.addEventListener('click', toggleGrid);
+        }
